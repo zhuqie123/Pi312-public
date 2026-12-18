@@ -64,7 +64,7 @@ export function scheduler({db,all,run,date,getState,exportVault}){
  function notifySystem(title,body){
   if(process.env.NO_OPEN||process.platform!=='darwin')return
   const esc=s=>String(s||'').replace(/["\\\r\n]/g,' ').slice(0,140)
-  const script=`display notification "${esc(body)}" with title "知返 · Pi312" subtitle "${esc(title)}"`
+  const script=`display notification "${esc(body)}" with title "研pi" subtitle "${esc(title)}"`
   try{spawn('osascript',['-e',script],{stdio:'ignore'}).on('error',()=>{})}catch{}
  }
 
@@ -110,7 +110,7 @@ export function scheduler({db,all,run,date,getState,exportVault}){
  }
 
  function executeTask(task,runKey){
-  let summary=task.note||'到点了，进入知返开始本段学习。'
+  let summary=task.note||'到点了，进入研pi 开始本段学习。'
   if(task.action==='digest'){
    summary=buildDigestSummary(task)
   }else if(task.action==='export'){

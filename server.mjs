@@ -1,16 +1,23 @@
+import {createAdmissions} from './admissions.mjs'
 import {searchWeb,bibliography} from './network.mjs'
 import {drills} from './drills.mjs'
 import {createLearning,questionKey} from './learning.mjs'
 import {calendar} from './calendar.mjs'
+import {createCourseRegistry} from './course-registry.mjs'
+import {createCourseBriefs} from './course-briefs.mjs'
+import {createExamProfiles} from './exam-profiles.mjs'
 import {scheduler} from './scheduler.mjs'
 import {harness} from './harness.mjs'
 import {study,scan,calculate} from './study.mjs'
 import {qbank,importPaper} from './qbank.mjs'
+import {createMistakeBook} from './mistakes.mjs'
+import {createVaultSync,MISTAKE_SECTION} from './vault-sync.mjs'
+import {analyzeUploadedSources,compileNodesBatch,autoCompileFromSources} from './kb-compiler.mjs'
 import {createServer} from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
 import {fileURLToPath} from 'node:url'
-import {mkdirSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
-import {resolve,join} from 'node:path'
+import {chmodSync,existsSync,mkdirSync,readFileSync,unlinkSync,writeFileSync} from 'node:fs'
+import {resolve,join,basename} from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {notes,names,bank} from './lesson.mjs'
 import {tutor} from './agent.mjs'
@@ -18,7 +25,7 @@ import {spawn} from 'node:child_process'
 import {cards,guides} from './course.mjs'
 names.push(...cards.map(c=>c.name))
 bank.push(...cards.map(c=>c.questions))
-const pack='知返 · 七科考点'
+const pack='研pi · 七科考点'
 const rows312=guides.map((body,i)=>({id:-1-i,name:pack,loc:cards[i].subject+' / '+cards[i].name,body}))
 const root=fileURLToPath(new URL('.',import.meta.url))
 const dir=resolve(process.env.PI312_HOME||join(root,'个人数据'))
@@ -30,9 +37,17 @@ CREATE TABLE IF NOT EXISTS journal(id INTEGER PRIMARY KEY,day TEXT,body TEXT)`)
 const all=(sql,...p)=>db.prepare(sql).all(...p),run=(sql,...p)=>db.prepare(sql).run(...p)
 if(!all('select * from sources limit 1').length)notes.forEach((s,i)=>run('insert into sources values(?,?,?,?)',i+1,'内置示范 · 实验心理学',names[i],s))
 const date=(offset=0)=>{const d=new Date();d.setDate(d.getDate()+offset);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
-const book=study({db,run,all,date,names,cards,notes,bank})
-const qb=qbank({db,all})
-const timetable=calendar({dir,date,db,all,run})
+const registry=createCourseRegistry({dir})
+const courseBriefs=createCourseBriefs({dir,date})
+const profiles=createExamProfiles({db,all,run,date,registry})
+const admissions=createAdmissions({dir,date})
+const pollAdmissions=()=>admissions.poll().catch(e=>console.error('[admissions]',e.message))
+setInterval(pollAdmissions,1800000).unref()
+void pollAdmissions()
+const vaultSync=createVaultSync({dir,date,getProfile:()=>profiles.get()})
+const book=study({db,run,all,date,names,cards,notes,bank,dir,getProfile:()=>profiles.get(),vaultSync})
+const qb=qbank({db,all,run,date})
+const timetable=calendar({dir,date,db,all,run,getProfile:()=>profiles.get()})
 const learning=createLearning({db,run,all,date})
 const jobs=scheduler({db,all,run,date,getState:()=>state(),exportVault})
 const searchAll=query=>{
@@ -41,8 +56,58 @@ const searchAll=query=>{
  const files=[{name:pack,n:cards.length},...all('select name,count(*) as n from sources group by name order by min(id)')]
  return files.flatMap(f=>search(q,f.name).slice(0,2)).sort((a,b)=>b.score-a.score).slice(0,8)
 }
-const practice=drills({db,all,run,date,tutor,searchAll,book})
-const agentHarness=harness({root,dir,db,all,run,date,getState:()=>state(),book,qb,timetable,jobs,searchAll,exportVault})
+const practice=drills({db,all,run,date,tutor,searchAll,searchWeb,book})
+const mistakes=createMistakeBook({db,all,run,date,getProfile:()=>profiles.get()})
+const syncMistakeToVault=(m,unlink=false)=>{
+ if(!m)return
+ try{
+  const desk=book.dashboard([])
+  const activeTopics=desk.list.filter(t=>!t.archived&&!t.demoOnly)
+  let topic=m.topicK!=null?activeTopics.find(t=>t.k===m.topicK):null
+  if(!unlink&&!topic&&m.stem){
+   const matches=activeTopics.filter(t=>(!m.subject||t.subject===m.subject)&&t.name.length>=2&&m.stem.includes(t.name))
+   if(matches.length===1&&m.topicK==null)topic=matches[0]
+  }
+  if(topic&&m.topicK==null){
+   run('update mistake_book set topic_k=? where id=?',topic.k,m.id)
+   m.topicK=topic.k
+  }
+  const mistakeFile=unlink?'':vaultSync.syncMistakeToDisk(m,topic?.name||'')
+  if(!unlink&&!mistakeFile)throw Error('无法写入错题文件')
+  if(topic){
+   const mbId=basename(mistakeFile,'.md')
+   const wrongCount=all("select count(*) as n from mistake_book where status='active' and topic_k=?",topic.k)[0].n
+   const line=unlink?'':m.status==='active'
+    ? `- > [!warning] ${m.cause||'错题'} · [[${mbId}]]${m.wrongCount>=2?'（顽固×'+m.wrongCount+'）':''}：${m.trapNote||m.stem.replace(/\s+/g,' ').slice(0,68)}`
+    : `- > [!tip] 已消灭 · [[${mbId}]]：${m.trapNote||m.stem.replace(/\s+/g,' ').slice(0,60)}`
+   const patched=vaultSync.patchNodeOnDisk(topic,{section:MISTAKE_SECTION,mode:'append',content:line.replace(/[\r\n]+/g,' '),marker:'[[MB-'+String(m.id).padStart(3,'0')+'_'})
+   // Keep Frontmatter wrong_count synced and refresh SQLite markdown mirror
+   if(patched?.body){
+    book.action({kind:'markdown',k:topic.k,body:patched.body,chapter:topic.chapter,skipDisk:true})
+    const refreshed=book.dashboard([]).list.find(x=>x.k===topic.k)
+    if(refreshed)vaultSync.syncNodeToDisk(refreshed,{wrongCount})
+   }
+  }
+ }catch(e){console.error('[错题同步]',e.message)}
+}
+const syncPlansToVault=()=>{
+ try{
+  const cal=timetable.state()
+  for(const mp of Object.values(cal.roadmap||{}))vaultSync.syncMonthlyPlanToDisk(mp)
+  for(const wp of Object.values(cal.weeklyRoadmap||{}))vaultSync.syncWeeklyPlanToDisk(wp)
+ }catch{}
+}
+const agentHarness=harness({root,dir,db,all,run,date,getState:()=>state(),book,qb,timetable,jobs,searchAll,exportVault,profiles,registry,courseBriefs,mistakes,admissions,vaultSync,syncMistakeToVault,syncPlansToVault})
+try{
+ const initEp=profiles.get()
+ const initPrefs=book.rows('plan',1)[0]
+ if(initEp.slotsConfirmed||initPrefs?.exam){
+  agentHarness.kit.syncProfileFromSettings({
+   examProfile:initEp.slotsConfirmed?initEp:null,
+   examDate:initPrefs?.exam||''
+  })
+ }
+}catch{}
 function state(){
  const events=all('select * from events order by id desc')
  const schedule=names.map((name,k)=>{
@@ -52,10 +117,24 @@ function state(){
  const desk=book.dashboard(schedule)
  for(const s of schedule)if(desk.list[s.k].last)s.due=desk.list[s.k].due
  const calendar=timetable.state(),summary=qb.summary(desk.list)
+ const mbSnap=mistakes.stateSnapshot()
+ const wrongByK={}
+ for(const m of all("select topic_k,count(*) as n from mistake_book where status='active' group by topic_k"))wrongByK[m.topic_k]=m.n
+ for(const t of desk.list)t.wrongCount=wrongByK[t.k]||0
+ const wikiLinks=vaultSync.collectVaultWikiLinks(desk.list)
+ for(const [kKey,arr] of Object.entries(wikiLinks)){
+  const existing=summary.linksByK[kKey]||[]
+  const seen=new Set(existing.map(x=>x.toK))
+  summary.linksByK[kKey]=[...existing,...arr.filter(x=>!seen.has(x.toK))]
+ }
+ const enriched=vaultSync.enrichTargetsWithKb(calendar.roadmap,calendar.weeklyRoadmap,desk.list,mbSnap.items)
+ calendar.roadmap=enriched.roadmap
+ calendar.weeklyRoadmap=enriched.weeklyRoadmap
  const progress=learning.summary(desk,calendar,summary)
  practice.annotate(calendar,progress,desk)
  for(const e of events)(calendar.log[e.day]??=[]).push(names[e.k]+' · '+(bank[e.k][e.q][2]===e.pick?'答对':'答错'))
- return {learning:progress,calendar,tasks:jobs.state(),sessions:agentHarness.listSessions(),desk,qbank:summary,cards,pack,schedule,events:events.slice(0,60),total:events.length,today:date(),notes,bank,names,files:[{name:pack,n:cards.length},...all('select name,count(*) as n from sources group by name order by min(id)')],journal:all('select * from journal order by id desc limit 20'),hasKey:!!process.env.DEEPSEEK_API_KEY}
+ const mc=publicModelConfig(),examProfile=profiles.get()
+ return {admissions:admissions.list(),vaultRevision:vaultSync.revision,examProfile,examPresets:profiles.listPresets(),coursePacks:profiles.listCoursePacks(),courseBriefs:courseBriefs.getAll(),modulePresets:courseBriefs.presets,mistakes:mbSnap,learning:progress,calendar,tasks:jobs.state(),sessions:agentHarness.listSessions(),desk:{...desk,examProfile},qbank:summary,cards,pack,schedule,events:events.slice(0,60),total:events.length,today:date(),notes,bank,names,files:[{name:pack,n:cards.length},...all('select name,count(*) as n from sources group by name order by min(id)')],journal:all('select * from journal order by id desc limit 20'),hasKey:mc.hasSavedKey||mc.hasEnvKey,modelConfig:mc}
 }
 function attempt({k,q,pick,conf,hint,reason}){
  const s=state().schedule.find(r=>r.k===k)
@@ -68,8 +147,26 @@ function attempt({k,q,pick,conf,hint,reason}){
  try{
  const due=book.review(k,!ok?1:hint||conf===1?2:3,1,{high:!ok&&conf===3,ok,hint:!!hint,q,reason:String(reason||'').slice(0,800)})
  run('insert into events(k,q,pick,conf,hint,reason,day,due,streak) values(?,?,?,?,?,?,?,?,?)',k,q,pick,conf,+!!hint,String(reason||'').slice(0,800),date(),due,streak)
- db.exec('commit');return {due,ok}
- }catch(e){db.exec('rollback');throw e}
+ db.exec('commit')
+ if(ok){
+  const topic=book.dashboard([]).list.find(x=>x.k===k)
+  if(topic)vaultSync.syncNodeToDisk(topic)
+ }
+ if(!ok){
+  try{
+   const [stem,optsStr,ansIdx,why]=bank[k][q]
+   const optsArr=optsStr.split('|')
+   const subj=k>=3&&cards[k-3]?cards[k-3].subject:'实验心理学'
+   const rec=mistakes.record({
+    fingerprint:`builtin:${k}:${q}`,sourceKind:'builtin',sourceLabel:'内置题 · '+names[k],
+    subject:subj,stem,options:optsArr,myAnswer:optsArr[pick]||String(pick),
+    rightAnswer:optsArr[ansIdx]||String(ansIdx),analysis:why,topicK:k,highConf:conf===3
+   })
+   syncMistakeToVault(rec)
+  }catch{}
+ }
+ return {due,ok}
+ }catch(e){if(db.isTransaction)db.exec('rollback');throw e}
 }
 async function ingest(name,buf){
  if(name===pack||!name||name.length>180||/[\r\n]/.test(name))throw Error('文件名无效')
@@ -112,14 +209,95 @@ function exportVault(){
 db.exec(`CREATE TABLE IF NOT EXISTS conversations(id INTEGER PRIMARY KEY,thread TEXT,day TEXT,question TEXT,answer TEXT,source TEXT);
  CREATE INDEX IF NOT EXISTS by_thread ON conversations(thread,id)`)
 const threadRows=thread=>all('select * from conversations where thread=? order by id desc limit 30',thread).reverse()
+const configFile=join(dir,'provider-config.json')
+const PRESETS=new Set(['deepseek-flash','deepseek-v4-pro','deepseek-chat','custom'])
+const maskKey=k=>{
+ const s=String(k||'').trim()
+ if(!s)return ''
+ if(s.length<=8)return '已保存'
+ return s.slice(0,4)+'…'+s.slice(-4)
+}
+function readSavedModel(){
+ if(!existsSync(configFile))return {preset:'deepseek-flash',model:'',baseUrl:'',key:'',updatedAt:''}
+ try{
+  const j=JSON.parse(readFileSync(configFile,'utf8'))
+  const preset=PRESETS.has(j?.preset)?j.preset:'deepseek-flash'
+  const baseUrl=preset==='custom'?String(j?.baseUrl||'').trim():''
+  const model=preset==='custom'?String(j?.model||'').trim():preset
+  const key=String(j?.key||'').trim()
+  return {preset,model,baseUrl,key,updatedAt:String(j?.updatedAt||'')}
+ }catch{return {preset:'deepseek-flash',model:'',baseUrl:'',key:'',updatedAt:''}}
+}
+function publicModelConfig(){
+ const saved=readSavedModel()
+ const envBase=String(process.env.PI312_BASE_URL||'').trim()
+ const envModel=String(process.env.PI312_MODEL||'').trim()
+ const hasSavedKey=!!saved.key
+ const hasEnvKey=!!process.env.DEEPSEEK_API_KEY
+ const activeBase=saved.preset==='custom'?saved.baseUrl:(!hasSavedKey&&hasEnvKey?envBase:'')
+ const activeModel=saved.model||envModel||'deepseek-flash'
+ return {
+  preset:saved.preset,
+  model:activeModel,
+  baseUrl:activeBase,
+  hasSavedKey,
+  hasEnvKey,
+  envBaseUrl:envBase,
+  keyHint:maskKey(saved.key),
+  updatedAt:saved.updatedAt,
+  source:hasSavedKey?'file':hasEnvKey?'env':'none'
+ }
+}
+function saveModelConfig(p){
+ if(p?.op==='clear'){
+  if(existsSync(configFile))unlinkSync(configFile)
+  const cfg=publicModelConfig()
+  return {cleared:true,modelConfig:cfg,hasKey:cfg.hasSavedKey||cfg.hasEnvKey}
+ }
+ const prev=readSavedModel()
+ const preset=PRESETS.has(p?.preset)?p.preset:'deepseek-flash'
+ let baseUrl='',model=preset
+ if(preset==='custom'){
+  baseUrl=String(p?.baseUrl||'').trim()
+  model=String(p?.model||'').trim()
+  if(!/^https?:\/\/[^\s]+$/i.test(baseUrl))throw Error('自定义 Base URL 必须以 http:// 或 https:// 开头')
+  if(!model||model.length>120||/[\r\n]/.test(model))throw Error('请填写有效的 Model ID')
+ }
+ const sameEndpoint=(prev.preset==='custom'?prev.baseUrl:'')===baseUrl
+ const incomingKey=String(p?.key||'').trim()
+ if(incomingKey&&/[\r\n]/.test(incomingKey))throw Error('API Key 格式无效')
+ const nextKey=incomingKey||(sameEndpoint?prev.key:'')
+ const next={preset,model,baseUrl,key:nextKey,updatedAt:date()}
+ writeFileSync(configFile,JSON.stringify(next,null,2)+'\n',{encoding:'utf8',mode:0o600})
+ try{chmodSync(configFile,0o600)}catch{}
+ const cfg=publicModelConfig()
+ return {saved:true,endpointChanged:!sameEndpoint&&!incomingKey&&!!prev.key,modelConfig:cfg,hasKey:cfg.hasSavedKey||cfg.hasEnvKey}
+}
 const secret=randomUUID()
 function modelSettings(p){
- // Only use a server-side credential with the server's configured endpoint.
- const endpoint=process.env.PI312_BASE_URL||''
+ // Only use a saved or server-side credential with its matching configured endpoint.
+ const saved=readSavedModel()
+ const savedEndpoint=saved.preset==='custom'?saved.baseUrl:''
+ const envEndpoint=String(process.env.PI312_BASE_URL||'').trim()
+ const hasBase=Object.hasOwn(p,'baseUrl')
+ const reqBase=hasBase?String(p.baseUrl||'').trim():undefined
+ const reqKey=String(p.key||'').trim()
+ const reqModel=String(p.model||'').trim()
+ let key=reqKey||undefined
+ let baseUrl=hasBase?reqBase:''
+ if(!key){
+  if(saved.key&&(!hasBase||reqBase===savedEndpoint)){
+   key=saved.key
+   if(!hasBase)baseUrl=savedEndpoint
+  }else if(process.env.DEEPSEEK_API_KEY&&(!hasBase||reqBase===envEndpoint)){
+   key=process.env.DEEPSEEK_API_KEY
+   if(!hasBase)baseUrl=envEndpoint
+  }
+ }
  return {
-  key:p.key||(!p.baseUrl||p.baseUrl===endpoint?process.env.DEEPSEEK_API_KEY:undefined),
-  model:p.model||process.env.PI312_MODEL||'deepseek-flash',
-  baseUrl:p.baseUrl||(!p.key?endpoint:'')
+  key,
+  model:reqModel||(baseUrl===savedEndpoint?saved.model:'')||process.env.PI312_MODEL||'deepseek-flash',
+  baseUrl
  }
 }
 const api=async(req,buf)=>{
@@ -130,12 +308,137 @@ const api=async(req,buf)=>{
   Object.assign(p,modelSettings(p))
  }
  switch(req.url){
- case '/study':return book.action(p)
+ case '/vault-version':return {kb:vaultSync.revision,admissions:admissions.revision}
+ case '/admissions':{
+  let id=p.id
+  if(p.op==='save')id=admissions.save(p)
+  else if(p.op==='check')await admissions.check(id)
+  else if(p.op==='acknowledge')admissions.acknowledge(id,p.checkVersion)
+  else if(p.op!=='list')throw Error('不支持的院校操作')
+  return {id,...admissions.list()}
+ }
+ case '/study':{
+  const res=book.action({...p,humanEdit:true,skipDisk:false})
+  if(p.kind==='plan'&&p.exam&&/^\d{4}-\d\d-\d\d$/.test(p.exam)){
+   agentHarness.kit.syncProfileFromSettings({examDate:p.exam})
+  }
+  return res
+ }
+ case '/exam-profile':{
+  const saved=profiles.save(p)
+  let syncedExam=state().desk?.prefs?.exam||''
+  if(p.examDate&&/^\d{4}-\d\d-\d\d$/.test(p.examDate)){
+   const cur=state().desk.prefs
+   book.action({kind:'plan',minutes:cur.minutes,energy:cur.energy,subject:'全部',exam:p.examDate,weights:{}})
+   syncedExam=p.examDate
+  }
+  agentHarness.kit.syncProfileFromSettings({examProfile:saved,examDate:syncedExam})
+  return {examProfile:saved,state:state()}
+ }
+ case '/course-briefs':{
+  if(p.op==='get')return courseBriefs.get(p.pageId)
+  if(p.op==='save'){const brief=courseBriefs.save(p.pageId,p);vaultSync.syncCourseBriefToDisk(brief);return {brief,state:state()}}
+  if(p.op==='toggleModule')return {brief:courseBriefs.toggleModule(p.pageId,p.moduleId,p.enable),state:state()}
+  if(p.op==='clear')return {brief:courseBriefs.clearBrief(p.pageId),state:state()}
+  return {courseBriefs:courseBriefs.getAll(),modulePresets:courseBriefs.presets}
+ }
+ case '/course-packs':{
+  if(p.op==='slice')return registry.loadSlice(p.courseId||'list',p.section||'overview')
+  if(p.op==='save'){
+   const saved=registry.saveCustom(p)
+   if(p.mount!==false){
+    const cur=profiles.get()
+    profiles.save({mountedCourses:[...new Set([...(cur.mountedCourses||[]),saved.id])],subjects:[...new Set([...(cur.subjects||[]),...saved.subjects])]})
+   }
+   return {saved,coursePacks:profiles.listCoursePacks(),state:state()}
+  }
+  return {coursePacks:profiles.listCoursePacks()}
+ }
+ case '/model-config':return saveModelConfig(p)
  case '/paper-import':return importPaper(p,state().desk,db,all,run)
  case '/web-search':return {reply:bibliography(await searchWeb(p.query))}
- case '/drills':return practice.handle(p,state().desk)
- case '/exam-attempt':return learning.record(p)
+ case '/drills':{
+  const res=await practice.handle(p,state().desk)
+  if(p.op!=='answer'||!res?.recorded)return res
+  const meta=JSON.parse(all('select meta from drills where id=?',p.id)[0].meta||'{}')
+  const t=book.dashboard([]).list.find(x=>x.k===meta.topicK&&!x.archived)
+  if(t&&res.firstAttempt){
+   // A multiple-choice item alone supplies L1 evidence only.
+   book.action({kind:'review',k:t.k,rating:res.correct?3:1,level:1,hint:res.assisted,response:res.pick,prompt:'AI 变式 · '+p.id})
+  }
+  if(meta.mistakeId&&res.firstAttempt&&!res.assisted&&res.correct===1){
+   const m=mistakes.getById(meta.mistakeId)
+   if(m?.status==='active'&&m.topicK===(meta.topicK??null)){
+    const crossDay=m.updatedAt<date()
+    if(crossDay)syncMistakeToVault(mistakes.review(m.id,{passed:true,variantPassed:true}))
+    res.reviewMessage=crossDay?'原错题已通过跨日验收':'已答对，跨日独立通过后归档'
+   }
+  }
+  if(res.correct===0){
+   try{
+    const dq=all('select * from drills where id=?',p.id)[0]
+    if(dq){
+     let m={};try{m=JSON.parse(dq.meta||'{}')}catch{}
+     const v=m.track||'major'
+     const node=book.dashboard([]).list.find(t=>t.k===m.topicK)
+     const sub=node?.subject||(v==='foreign'?(m.subTrack==='en2'?'英语二':'英语一'):v==='politics'?'政治':(dq.scope.split(' · ')[0]||'专业课'))
+     const rec=mistakes.record({
+      fingerprint:`drill:${dq.id}`,sourceKind:'drill',sourceLabel:'AI 模拟 · '+dq.scope,
+      vault:v,subject:sub,topicK:node?.k,stem:dq.body,myAnswer:res.pick,rightAnswer:String(res.solution||'').split(/\s+/)[0],
+      analysis:res.solution||''
+     })
+     syncMistakeToVault(rec)
+    }
+   }catch{}
+  }
+  return res
+ }
+ case '/exam-attempt':{
+  const duplicate=all('select 1 from exam_evidence where request=?',p.request||'')[0]
+  const res=learning.record(p)
+  if(!duplicate&&res&&res.correct===0&&p.id){
+   try{
+    const eq=all('select * from exam_questions where id=?',Number(p.id))[0]
+    if(eq){
+     const ks=JSON.parse(eq.kb_ks)
+     const rec=mistakes.record({
+      fingerprint:`qbank:${eq.id}`,sourceKind:'qbank',sourceLabel:`${eq.source} #${eq.qnum}`,
+      subject:eq.subject||'',stem:eq.stem,options:JSON.parse(eq.options),topicK:ks.length===1?ks[0]:undefined,
+      myAnswer:p.pick||'',rightAnswer:eq.answer||'',analysis:eq.explanation||''
+     })
+     syncMistakeToVault(rec)
+    }
+   }catch{}
+  }
+  return res
+ }
+ case '/mistakes':{
+  const prior=['update','delete'].includes(p.op)?mistakes.getById(p.id):null
+  const res=mistakes.handle(p)
+  if(prior&&prior.topicK!==res.item?.topicK)syncMistakeToVault(prior,true)
+  if(p.op==='delete')vaultSync.removeMistakeFile(p.id)
+  else if(res.item&&p.op!=='get')syncMistakeToVault(res.item)
+  return {...res,state:state()}
+ }
+ case '/vault-sync':{
+  const syncRes=vaultSync.reconcileFromDisk({book,getState:()=>state()})
+  syncRes.plans=vaultSync.reconcilePlanTargets(timetable)
+  return {...syncRes,state:state()}
+ }
  case '/questions':return qb.query(p,state().desk.list).map(q=>({...q,key:questionKey(q)}))
+ case '/kb-links':return qb.handleLink(p,state().desk.list)
+ case '/kb-compile':{
+  if(p.op==='analyze')return analyzeUploadedSources({all,examProfile:profiles.get(),vault:p.vault||'',subject:p.subject||'',sourceName:p.sourceName||''})
+  if(p.op==='apply'){
+   const res=compileNodesBatch({book,getState:state,qb,...p})
+   return {...res,state:state()}
+  }
+  if(p.op==='auto'){
+   const res=autoCompileFromSources({all,book,getState:state,qb,examProfile:profiles.get(),vault:p.vault||'',subject:p.subject||'',sourceName:p.sourceName||'',dryRun:!!p.dryRun})
+   return {...res,state:state()}
+  }
+  throw Error('未知知识库编译操作')
+ }
  case '/calc':return calculate(p)
  case '/lookup':{
  const query=String(p.query||'').trim().slice(0,120)
@@ -143,7 +446,11 @@ const api=async(req,buf)=>{
  const matches=state().files.flatMap(f=>search(query,f.name).slice(0,2))
  return matches.sort((a,b)=>b.score-a.score).slice(0,8)
  }
- case '/calendar':return timetable.handle(p,p.key)
+ case '/calendar':{
+  const res=await timetable.handle(p,p.key)
+  if(['saveRoadmap','toggleTarget','recordExamResult','confirmCalibration','deleteMonth','saveWeek','toggleWeekTarget','recordWeekCheck','deleteWeek'].includes(p.op))syncPlansToVault()
+  return res
+ }
  case '/tasks':return jobs.handle(p)
  case '/sessions':return agentHarness.handleSessionOp(p)
  case '/harness/kit':return agentHarness.handleKitOp(p)
@@ -178,16 +485,36 @@ const api=async(req,buf)=>{
  }
  default:throw Error('未找到操作')
  }}
+// Startup File-Over-App reconciliation + initial materialization + live watcher
+function reconcileVault(){
+ vaultSync.reconcileFromDisk({book,getState:()=>state()})
+ vaultSync.reconcilePlanTargets(timetable)
+}
+try{
+ reconcileVault()
+ const st0=state()
+ const activeMs=mistakes.list({status:'all',limit:200})
+ for(const t of st0.desk.list){
+  if(!t.archived&&!t.demoOnly&&!existsSync(vaultSync.locate(t))){
+   vaultSync.syncNodeToDisk(t,{wrongCount:t.wrongCount})
+  }
+ }
+ for(const m of activeMs){
+  const tn=m.topicK!=null?(st0.desk.list.find(x=>x.k===m.topicK)?.name||''):''
+  vaultSync.syncMistakeToDisk(m,tn)
+ }
+ syncPlansToVault()
+ for(const br of Object.values(courseBriefs.getAll()||{}))if(br.updatedAt)vaultSync.syncCourseBriefToDisk(br)
+}catch(e){console.error('[vault-sync init]',e?.message||e)}
+vaultSync.startWatcher(reconcileVault)
 const server=createServer(async(req,res)=>{
  const host='127.0.0.1:'+server.address().port
  res.setHeader('Cache-Control','no-store');res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'")
  if(req.headers.host!==host){res.writeHead(403);return res.end()}
- if(req.method==='GET'&&req.url==='/landscape.png'){
- res.setHeader('Content-Type','image/png');res.setHeader('Cache-Control','private, max-age=86400');return res.end(readFileSync(join(root,'web/landscape.png')))}
  if(req.method==='GET'&&(req.url==='/vendor/three.module.js'||req.url==='/vendor/three.core.js')){
  res.setHeader('Content-Type','text/javascript;charset=utf-8');res.setHeader('Cache-Control','private, max-age=86400');return res.end(readFileSync(join(root,'node_modules/three/build',req.url.slice(8))))}
- if(req.method==='GET'&&['/','/path.js','/practice.js','/brain3d.js','/day.js','/studio.js','/harness.js','/app.js','/style.css'].includes(req.url)){
- res.setHeader('Content-Type',({'/':'text/html','/practice.js':'text/javascript','/path.js':'text/javascript','/brain3d.js':'text/javascript','/day.js':'text/javascript','/studio.js':'text/javascript','/harness.js':'text/javascript','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+';charset=utf-8')
+ if(req.method==='GET'&&['/','/path.js','/practice.js','/brain3d.js','/day.js','/studio.js','/harness.js','/app.js','/admissions.js','/style.css'].includes(req.url)){
+ res.setHeader('Content-Type',({'/':'text/html','/practice.js':'text/javascript','/path.js':'text/javascript','/brain3d.js':'text/javascript','/day.js':'text/javascript','/studio.js':'text/javascript','/harness.js':'text/javascript','/admissions.js':'text/javascript','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+';charset=utf-8')
  return res.end(readFileSync(join(root,'web',req.url==='/'?'index.html':req.url),'utf8').replace('__TOKEN__',secret))}
  if(req.method!=='POST'||req.headers['x-study']!==secret||req.headers.origin!=='http://'+host){res.writeHead(403);return res.end()}
  if(req.url==='/harness/stream'){
@@ -201,6 +528,7 @@ const server=createServer(async(req,res)=>{
     runId:p.runId,sessionId:p.sessionId,message:p.message,
     ...modelSettings(p),
     uiContext:p.uiContext||null,
+    mentionedKs:Array.isArray(p.mentionedKs)?p.mentionedKs:[],
     onEvent:send
    })
   }catch(e){send('error',{error:e.message||'请求失败'})}
@@ -210,7 +538,7 @@ const server=createServer(async(req,res)=>{
  try{let n=0,parts=[];for await(const b of req){n+=b.length;if(n>64*1024*1024)throw Error('单个文件最多 64 MB');parts.push(b)}
  res.end(JSON.stringify(await api(req,Buffer.concat(parts))))}catch(e){res.statusCode=400;res.end(JSON.stringify({error:['/ask','/side'].includes(req.url)?'调用失败，请检查密钥、网络、余额或资料选择。':e.message}))}
 })
-server.on('close',()=>jobs.stop())
+server.on('close',()=>{jobs.stop();vaultSync.stopWatcher()})
 server.listen(Number(process.env.PORT??0),'127.0.0.1',()=>{
  const url='http://127.0.0.1:'+server.address().port
  console.log(url)

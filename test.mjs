@@ -73,7 +73,7 @@ try{
  let calls=0
  mock=createServer(async(req,res)=>{
  let str='';for await(const b of req)str+=b
- const audit={pass:true,unique:true,noLeak:true,key:'D',reason:'根据题干条件作判断',options:Object.fromEntries([...'ABCD'].map(l=>[l,{wrong:l!=='D',plausible:true,source:1,evidence:'题干明确限定了条件',trap:'错误理解条件'+l}]))}
+ const audit={pass:true,unique:true,noLeak:true,readable:true,groundedInMaterial:true,requiresReasoning:true,reasoningChain:'先提取材料限定条件，再对照排除三个干扰项推出D',key:'D',reason:'根据题干条件作判断',options:Object.fromEntries([...'ABCD'].map(l=>[l,{wrong:l!=='D',plausible:true,source:1,evidence:'题干明确限定了条件',trap:'错误理解条件'+l}]))}
  const text=++calls===1?JSON.stringify({stem:'条件满足时选什么？',options:['甲','乙','丙','丁'],key:'D'}):calls===2?JSON.stringify(audit):'带学完成'
  if(calls<=2)assert(str.includes('错误且有迷惑性'))
  const data=JSON.parse(str)

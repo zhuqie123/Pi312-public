@@ -2,10 +2,61 @@
 let eqOnly=null,eqRequested=0,eqAssisted={},eqResult={},eqPosting=false
 function nextStep(){
  const l=S.learning,n=l.next[0]
- if(l.paused)return '<h1>今天已暂停</h1><p>已保存学习记录，恢复后再安排复习。</p>'+btn('查看日历','path:plan','on')
- return '<div class="path-next"><small>今天 · '+esc(S.today)+'</small><h1>'+esc(n.label)+'</h1><p>'+esc(n.reason)+'</p>'+
- btn(({plan:'安排学习',recall:'开始抽背',slot:'继续今天的任务',drill:'重做模拟题',retry:'重新作答'})[n.type]+'　→','path:next','primary')+
- '<p class="path-meta">到期考点 '+l.dueKs.length+'　待重做 '+(l.dueExams+l.drills.filter(r=>r.due<=S.today).length)+'　'+(S.calendar.todayPlan?'日程已完成 '+S.calendar.todayPlan.items.filter(x=>x.done).length+'/'+S.calendar.todayPlan.items.length+' 段':'今天还没有安排')+'</p></div>'
+ const exam=S.desk?.prefs?.exam||''
+ const examLeft=exam?diffDays(S.today,exam):null
+ const tp=savedPlan(S.today)
+ const doneSlots=tp?tp.items.filter(x=>x.done).length:0
+ const totalSlots=tp?tp.items.length:0
+ const retryTotal=l.dueExams+l.drills.filter(r=>r.due<=S.today).length+wrong().length
+ const recal=S.calendar?.recalibration||{}
+ const curMonthPlan=(S.calendar?.roadmap||{})[S.calendar?.currentMonth||'']||null
+ const monthMastered=curMonthPlan?curMonthPlan.masteryTargets.filter(t=>t.done).length:0
+ const monthTotal=curMonthPlan?curMonthPlan.masteryTargets.length:0
+ const upcoming=recal.upcomingExam||null
+ if(l.paused){
+  return '<div class="today-hub"><section class="today-card"><div class="today-kicker"><span class="today-date">今天 · '+esc(S.today)+' '+weekdayName(S.today)+'</span></div><h1>今日复习已暂停</h1><p class="today-reason">历史学习记录均已保留，随时可以在日历中恢复安排。</p><div class="today-cta-row">'+btn('打开今日日历 →','path:plan','primary')+'</div></section></div>'
+ }
+ const ep=S.examProfile||{}
+ const shortExam=ep.shortName||'考研'
+ const pages=ep.subjectPages||[]
+ const needConfirm=!ep.slotsConfirmed&&typeof slotOnboardDismissed!=='undefined'&&!slotOnboardDismissed
+ const userFilesCount=(S.files||[]).filter(f=>f.name!==S.pack&&!/^内置示范/.test(f.name)).length
+ const deferImport=typeof localStorage!=='undefined'&&localStorage.getItem('yanpi_defer_import')==='1'
+ const showImportGuide=!needConfirm&&ep.slotsConfirmed&&userFilesCount===0&&!deferImport
+ const showDeferredTip=!needConfirm&&ep.slotsConfirmed&&userFilesCount===0&&deferImport&&typeof window.yanpiImportTipDismissed==='undefined'
+ const importGuideHtml=showImportGuide
+  ? '<section class="slot-setup is-home">'+
+     '<div class="row"><div><h3 style="margin:0">导入教材或讲义</h3><small class="muted">支持 PDF / DOCX / MD / TXT，导入后自动建库并支持 @节点</small></div>'+
+     '<div class="row" style="gap:8px">'+btn('导入教材','path:importNow','primary')+btn('晚点再导','path:importLater','secondary')+'</div></div>'+
+    '</section>'
+  : showDeferredTip
+  ? '<section class="import-tip-bar"><div>后续导入入口：① 对话框左下角 <b>「导入资料」</b>；② 右侧 <b>「知识库 → 资料导入」</b>。</div><button type="button" class="link" data-do="path:hideImportTip">知道了</button></section>'
+  : ''
+ const primaryLabel=({plan:'排今日',recall:'去抽背',slot:'继续日程',drill:'重做模拟',retry:'刷错题'})[n.type]||'开始'
+ return '<div class="today-hub">'+
+  (needConfirm&&window.renderExamSlotsFormHtml?window.renderExamSlotsFormHtml('home'):importGuideHtml)+
+  '<section class="today-card">'+
+   '<div class="today-kicker"><span class="today-date">'+esc(S.today)+' · '+weekdayName(S.today)+'</span><div class="row" style="gap:6px">'+(exam?'<span class="today-countdown">'+(examLeft>=0?'距考日 '+examLeft+' 天':'已过')+'</span>':upcoming?'<span class="today-countdown">'+(upcoming.type==='stage'?'阶段考':'月考')+' '+esc(upcoming.date)+'</span>':'')+'<button type="button" class="today-badge" data-do="path:exam">'+esc(shortExam)+' · 改科目</button></div></div>'+
+   '<h1>'+esc(n.label)+'</h1>'+
+   '<p class="today-reason">'+esc(recal.needsRecalibration?recal.reason:curMonthPlan?('本月 '+curMonthPlan.phase+' · 已掌握 '+monthMastered+'/'+monthTotal):n.reason)+'</p>'+
+   '<div class="today-cta-row">'+
+    btn(primaryLabel,'path:next','primary')+
+    (recal.needsRecalibration?'<button type="button" class="secondary" data-day="rmPiAdjust">校准本月</button>':n.type==='plan'?'<button type="button" class="secondary" data-starter="0">学情摸底</button>':btn('日历','path:plan','secondary'))+
+   '</div>'+
+   '<div class="today-metrics">'+
+    '<button type="button" class="today-metric" data-day="openDay:'+S.today+'"><small>今日日程</small><b>'+(totalSlots?doneSlots+'<em> / '+totalSlots+'</em>':'<span>待排</span>')+'</b></button>'+
+    '<button type="button" class="today-metric" data-do="path:dueKb"><small>到期复习</small><b>'+l.dueKs.length+'<em>项</em></b></button>'+
+    '<button type="button" class="today-metric" data-canvas="mistakes"><small>错题本</small><b>'+(S.mistakes?.stats?.active??retryTotal)+'<em>题</em></b></button>'+
+   '</div>'+
+  '</section>'+
+  (pages.length?'<section class="today-week-wrap"><div class="today-week-head"><small>科目页</small><button type="button" class="link" data-do="path:exam">改科目</button></div><div class="subj-page-strip">'+pages.map(p=>`<button type="button" class="subj-page-card" data-canvas="subject:${esc(p.id)}"><b>${esc(p.title)}</b><small>${esc(p.subtitle)}</small></button>`).join('')+'</div></section>':'')+
+  '<section class="today-week-wrap"><div class="today-week-head"><small>本周节奏</small><button type="button" class="link" data-do="path:week">周视图 →</button></div>'+weekStrip()+'</section>'+
+  '<div class="today-prompts">'+
+   '<button type="button" class="prompt-pill" data-day="'+(recal.hasRoadmap?'rmPiAdjust':'rmPiBuild')+'">'+(recal.hasRoadmap?'校准本月':'逐月规划')+'</button>'+
+   '<button type="button" class="prompt-pill" data-canvas="mistakes">错题本</button>'+
+   '<button type="button" class="prompt-pill" data-starter="3">薄弱体检</button>'+
+  '</div>'+
+ '</div>'
 }
 function launchSlot(t){
  if(!t||t.kind==='休息')return
@@ -40,6 +91,20 @@ function examQueue(){
 }
 function pathAction(a){
  const n=S.learning.next[0]
+ if(a==='path:exam')return showSettings('exam')
+ if(a==='path:importNow')return openCanvasDirective({view:'kb',kbView:'files'})
+ if(a==='path:importLater'){
+  try{localStorage.setItem('yanpi_defer_import','1')}catch{}
+  delete window.yanpiImportTipDismissed
+  window.renderHarnessWelcome?.()
+  return toast('已记下：之后可点输入框左下角「导入资料」，或进「知识库 → 资料与记录」随时导入教材')
+ }
+ if(a==='path:hideImportTip'){window.yanpiImportTipDismissed=true;return window.renderHarnessWelcome?.()}
+ if(a==='path:week')return openCanvasDirective({view:'calendar',calView:'week',day:S.today})
+ if(a==='path:dueKb'){
+  const firstDue=S.learning.dueKs[0]
+  return firstDue!=null?openCanvasDirective({view:'kb',k:firstDue}):openCanvasDirective({view:'kb'})
+ }
  if(a==='path:next'&&n.type==='drill')return drillAction('dr:retry:'+n.id)
  if(a==='path:next'&&n.type==='recall')return begin(n.k)
  if(a==='path:next'&&n.type==='slot')return launchSlot(n.slot)

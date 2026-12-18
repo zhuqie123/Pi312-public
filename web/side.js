@@ -25,7 +25,7 @@ let active,trigger,serial=0
 
 function cardCtx(id){
  const t=item(id),c=S.cards[id-3]
- if(!t)return {id:'general',label:'312 学习提问',body:'知返 312 心理学考研学习助手。'}
+ if(!t)return {id:'general',label:'考研学习提问',body:'研pi 考研通用学习助手。'}
  return {id:'card:'+id,label:t.name,body:[t.subject,t.name,t.level,t.status,'下次复习 '+t.due,c?.body,c?.trap,t.prompt,t.answer,sourceOf(t)].filter(Boolean).join('\n')}
 }
 
@@ -51,7 +51,7 @@ function here(){
   if(section===2)return {id:'axis:'+axis,label:comparisons[axis][0],body:comparisons[axis].slice(1,-1).flat().join('\n')}
   return {id:'math:'+($('#op')?.value||''),label:'统计选型与计算',body:[$('#design')?.value||'', $('#decision')?.textContent||'', $('#op')?.value||'', $('#value')?.textContent||''].filter(Boolean).join('\n')}
  }
- return {id:'general',label:'Pi 助教',body:'知返 312 心理学考研学习助手。'}
+ return {id:'general',label:'研pi 助教',body:'研pi 考研通用学习助手。'}
 }
 
 function turn(h){
@@ -114,7 +114,7 @@ $('#piFind').onclick=async()=>{
 $('#piSend').onclick=async()=>{
  const t=active,question=$('#piQ').value.trim(),body=$('#piBody').value.trim()
  if(!question||!body)return toast('请填写问题')
- if(!$('#key').value&&!S.hasKey)return $('dialog').showModal()
+ if(!hasModelKey())return $('dialog').showModal()
  const ids=Array.from(side.querySelectorAll('#piRefs input:checked'),n=>+n.value)
  if(ids.length>3)return toast('最多勾选三段资料')
  if(t.busy||t.loading)return

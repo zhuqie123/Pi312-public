@@ -1,7 +1,62 @@
 let requestText='',checkedSlots=[]
-let kbView='card',kbId=3,kbOpen=null,kbBrowse=false
-let quizTab=4,wrongFilter='wrong'
-let kbQuestionsCache={},examBankItems=null,eqSubj='全部',eqSrc='全部',eqType='全部',eqQuery='',eqTopicK=null,eqPicks={},eqRevealed={},activeExamQ=null
+let kbVault='major',kbView='mindmap',kbId=3,kbSubj='',kbChap='',kbOpen=null,kbChapOpen=new Set(),kbBrowse=true,kbMdEdit=false,kbEditVersion='',kbLinkForm=false
+let quizTab=0,wrongFilter='wrong'
+let mbVault='all',mbStatus='active',mbCause='全部',mbAdding=false,mbDraft={subject:'',sourceLabel:'',stem:'',myAnswer:'',rightAnswer:'',cause:'',highConf:false}
+let kbQuestionsCache={},kbSourceAnalysis=null,kbSourceVault='',kbAutoOnUpload=true,examBankItems=null,eqSubj='全部',eqSrc='全部',eqType='全部',eqQuery='',eqTopicK=null,eqPicks={},eqRevealed={},activeExamQ=null
+function kbVaultList(){
+ const pages=S?.examProfile?.subjectPages||[]
+ const active=S?.desk?.list?.filter(t=>!t.archived&&!t.demoOnly)||[]
+ if(!pages.length)return [{id:'major',name:'专业课知识库',short:'专业课知识库',subjects:S?.desk?.subjects||[],count:active.length}]
+ return pages.map(p=>{
+  const subSet=new Set(p.subjects||[])
+  const extraSubs=[...new Set(active.filter(t=>t.vault===p.id&&!subSet.has(t.subject)).map(t=>t.subject))]
+  const allSubjs=[...(p.subjects||[]),...extraSubs]
+  const count=active.filter(t=>t.vault===p.id||allSubjs.includes(t.subject)).length
+  const label=p.id==='major'?'专业课知识库':p.id==='foreign'?'外语知识库 · '+p.title:'政治知识库'
+  return {id:p.id,name:p.id==='major'?'专业课知识库':p.id==='foreign'?'外语知识库':'政治知识库',short:label,subtitle:p.subtitle,subjects:allSubjs,count}
+ })
+}
+function activeKbVaultMeta(){
+ const list=kbVaultList()
+ const hit=list.find(v=>v.id===kbVault)||list[0]
+ kbVault=hit.id
+ return hit
+}
+function vaultForSubject(sub){
+ const list=kbVaultList()
+ const hit=list.find(v=>v.subjects.includes(sub))
+ if(hit)return hit.id
+ if(String(sub||'').includes('政治'))return 'politics'
+ if(/英语|日语|俄语|法语|德语|外语/.test(String(sub||'')))return 'foreign'
+ return list[0]?.id||'major'
+}
+async function loadSourceAnalysis(force=false){
+ const v=activeKbVaultMeta().id
+ if(kbSourceAnalysis&&kbSourceVault===v&&!force)return
+ try{
+  kbSourceAnalysis=await api('kb-compile',{op:'analyze',vault:v})
+  kbSourceVault=v
+  const host=$('#kbSourcePanel');if(host&&view===5&&kbView==='files')host.innerHTML=kbSourceAnalysisHtml()
+ }catch{}
+}
+function kbSourceAnalysisHtml(){
+ if(!kbSourceAnalysis)return '<p class="muted" style="margin:8px 0">正在扫描资料目录层级与主干适合度…</p>'
+ const a=kbSourceAnalysis
+ const recs=Object.entries(a.recommendedBySubject||{})
+ const metaByName=new Map((a.sources||[]).map(s=>[s.name,s]))
+ return '<div class="kb-compile-box">'+
+  '<div class="rm-head"><div class="rm-head-l"><h3>资料建库</h3><span class="rm-phase-pill">主干 '+a.backboneCandidates+' · 补充 '+a.supplementSources+' · 真题 '+a.examSources+'</span></div>'+
+  '<div class="rm-ops">'+btn('AI 建库','kbAiCompile','primary')+btn('本地建库','kbLocalCompile','on')+'</div></div>'+
+  (recs.length?'<div class="kb-bb-list">'+recs.slice(0,7).map(([sub,r])=>'<div class="kb-bb-row"><b>'+esc(sub)+'</b><span class="mem-badge reason">主干：'+esc(r.recommendedBackbone.name)+'</span><small>'+r.recommendedBackbone.chapterCount+' 章 · '+r.recommendedBackbone.nodeCount+' 节'+(r.supplements.length?' · 补充 '+r.supplements.length:'')+'</small></div>').join('')+'</div>':'<p class="muted" style="margin:4px 0 0">上传教材或讲义后即可自动建库。</p>')+
+ '</div>'+
+ '<div class="line"><h3>已上传资料 <small>('+S.files.length+')</small></h3>'+
+ S.files.map((f,i)=>{
+  const m=metaByName.get(f.name)
+  const roleBadge=m?'<span class="mem-badge '+(m.role==='backbone'?'reason':m.role==='exam_paper'?'kind-followup':'subj')+'">'+esc(m.roleLabel)+'</span>':''
+  const subMeta=m&&m.chapterCount?' · '+m.chapterCount+'章/'+m.nodeCount+'节':''
+  return '<div class="line">'+row('<span><b>'+esc(f.name)+'</b> '+roleBadge+' <small>'+f.n+'段'+subMeta+'</small></span><span class="kb-file-ops">'+(m&&m.role!=='exam_paper'?btn('入库','kbCompileOne:'+i,''):'')+btn('问 AI','piFile'+i,'on')+'</span>')+'</div>'
+ }).join('')+'</div>'
+}
 
 const GRADING_RULES={
  概念简答:{full:10,brief:'满分 10 分 · 上位定义 1–2 分 · 核心分点标题 3–4 分 · 机制展开 4–5 分（按意踩点，不苛求原字；对比题须含相同点与分维度对比）'},
@@ -52,15 +107,13 @@ function guessTemplateForExamQ(q){
  return '案例分析'
 }
 function kbLinkedQuestionsHtml(kVal){
- const mcqKs=S.qbank?.mcqForCard?.[kVal]||[]
+ const mcqKs=(S.qbank?.mcqForCard?.[kVal]||[]).filter(mk=>mk!==kVal)
  const exams=kbQuestionsCache[kVal]
  const expectedCnt=S.qbank?.byK?.[kVal]||0
- if(!mcqKs.length&&!expectedCnt&&(!exams||!exams.length)){
-  return '<p class="muted">暂无直接关联真题，可点击上方「闭卷背诵与模拟阅卷」或「问 Pi 抽背」检验掌握度。</p>'
- }
+ if(!mcqKs.length&&!expectedCnt&&(!exams||!exams.length))return ''
  let html=''
  if(mcqKs.length){
-  html+='<div class="kb-q-row"><small>内置交互选择题：</small>'+mcqKs.map(mk=>btn(esc(S.names[mk])+' · 立即刷题 →','q'+mk,'on')).join('')+'</div>'
+  html+='<div class="kb-q-row"><small>延伸选择题：</small>'+mcqKs.map(mk=>btn(esc(S.names[mk])+' →','q'+mk,'on')).join('')+'</div>'
  }
  if(!exams&&expectedCnt){
   html+='<p class="muted">正在加载关联的 '+expectedCnt+' 道本地真题与模考题…</p>'
@@ -69,10 +122,10 @@ function kbLinkedQuestionsHtml(kVal){
    '<div class="kb-q-head"><span class="mem-badge">'+esc(q.source)+' · '+esc(q.qtype)+' #'+q.qnum+'</span>'+(q.rubric?'<span class="mem-badge reason">含评分标准</span>':q.answer?'<span class="mem-badge subj">含答案</span>':'')+'</div>'+
    '<p>'+esc(q.stem.slice(0,150))+(q.stem.length>150?'…':'')+'</p>'+
    '<div class="kb-q-ops">'+
-    ((q.qtype==='简答'||q.qtype==='综合')?btn('按 312 规则模拟阅卷 →','eqgrade:'+q.id,'primary'):btn('在题库中做这题 →','eqsingle:'+q.id,'on'))+
-    btn(eqRevealed[q.id]?'问 Pi 讲评':'问 Pi 要提示','eqpi:'+q.id,'')+
+    ((q.qtype==='简答'||q.qtype==='综合')?btn('AI 阅卷','eqgrade:'+q.id,'primary'):btn('做题','eqsingle:'+q.id,'on'))+
+    btn(eqRevealed[q.id]?'讲评':'提示','eqpi:'+q.id,'')+
    '</div></div>').join('')+'</div>'
-  if(expectedCnt>5)html+=btn('在题库中查看全部 '+expectedCnt+' 道关联题 →','eqopen:'+kVal,'link')
+  if(expectedCnt>5)html+=btn('全部 '+expectedCnt+' 题','eqopen:'+kVal,'link')
  }
  return html
 }
@@ -103,32 +156,201 @@ function agenda(){
  return '<div class="panel agenda"><div class="row"><h3>今日待复习</h3>'+btn('全部考点 →','v5','link')+'</div>'+planEditor()+(d.paused?box('今日考点复习已暂停，明天自动恢复。')+btn('恢复今日复习','resumeDay','on'):d.plan.slice(0,6).map(id=>{let t=item(id);return '<button class="task" data-do="'+['deep','train','read'][d.prefs.energy]+id+'"><i class="glyph g'+id%3+'">'+icon('stack')+'</i><span>'+esc(t.name)+'<small>'+t.subject+' · 约 '+d.cost+' 分钟</small></span><em>'+t.level+' · '+t.status+'</em>'+icon('next')+'</button>'}).join('')+(d.remaining?'<small class="more-hint">队列中还有 '+d.remaining+' 项到期考点，可在「知识库」查看全部。</small>':d.plan.length?'':box('当前没有到期复习任务，去「知识库」挑新考点或去「专题」探索吧。')))+'</div>'
 }
 
-// ---------- Unified 知识库 (Obsidian-style Vertical Folder Tree + Document Pane) ----------
-function ensureKbFolders(){
- if(!kbOpen){
-  const activeSub=item(kbId)?.subject||S.desk.subjects[0]
-  kbOpen=new Set([activeSub,'资料与记录'])
+// ---------- Unified 知识库 (Chapter Mind-Map + Markdown Nodes + Question-Backed Backlinks) ----------
+function chapterOfTopic(t){
+ if(!t)return '核心专题'
+ if(t.chapter&&t.chapter.trim())return t.chapter.trim()
+ const zhNum=['','一','二','三','四','五','六','七','八','九','十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十']
+ const name=String(t.name||'')
+ if(/^(导图框架|真题主观题|模考评分标准)/.test(name))return '总纲与真题框架'
+ const m=name.match(/(第[一二三四五六七八九十百0-9]+章[\s·]*[^\s（(·]{1,14})/)
+ if(m)return m[1].replace(/\s+/g,' ')
+ const subOutline=(S.calendar?.outline||[]).find(o=>o.name===t.subject)
+ if(subOutline){
+  const hay=name+' '+(t.prompt||'')
+  for(let idx=0;idx<subOutline.chapters.length;idx++){
+   const c=subOutline.chapters[idx]
+   const cCore=c.name.replace(/心理学|概述|的基本/g,'').trim()
+   if((cCore.length>=2&&hay.includes(cCore))||c.sections.some(sec=>sec.length>=2&&hay.includes(sec))){
+    return '第'+(zhNum[idx+1]||(idx+1))+'章 '+c.name
+   }
+  }
+ }
+ return '核心专题'
+}
+function shortNodeName(t,chap){
+ let n=String(t.name||'')
+ n=n.replace(/^速背\s*[·・]\s*/,'')
+ if(chap&&/^第/.test(chap)&&n.startsWith(chap)){
+  const rest=n.slice(chap.length).replace(/^[\s·・（(]+|[）)]+$/g,'')
+  if(!rest)return n
+  if(/^\d+条$/.test(rest))return '速背要点（'+rest+'）'
+  return rest
+ }
+ return n
+}
+function activeGradingRules(){
+ return (S?.examProfile?.rubrics&&Object.keys(S.examProfile.rubrics).length)?S.examProfile.rubrics:GRADING_RULES
+}
+function kbChaptersFor(subject,items){
+ const explicitChaps=[]
+ for(const t of items){
+  const m=String(t.name||'').match(/(第[一二三四五六七八九十百0-9]+章[\s·]*[^\s（(·]{1,14})/)
+  if(m){const cn=m[1].replace(/\s+/g,' ');if(!explicitChaps.includes(cn))explicitChaps.push(cn)}
+ }
+ const map=new Map()
+ // Seed chapters from active exam profile outline when a discipline has no cards yet
+ if(!items.length){
+  const outSub=(S.calendar?.outline||[]).find(o=>o.name===subject)
+  if(outSub)for(const c of outSub.chapters)map.set(c.name,[])
+ }
+ for(const t of items){
+  let ch=chapterOfTopic(t)
+  if(ch==='核心专题'&&explicitChaps.length){
+   const hay=(t.name||'')+' '+(t.prompt||'')+' '+(t.answer||'').slice(0,120)
+   const hit=explicitChaps.find(cn=>{const core=cn.replace(/^第[一二三四五六七八九十百0-9]+章\s*/,'').trim();return core.length>=2&&hay.includes(core)})
+   if(hit)ch=hit
+  }
+  if(!map.has(ch))map.set(ch,[])
+  map.get(ch).push(t)
+ }
+ const list=[...map.entries()].map(([name,nodes])=>({name,nodes}))
+ const rank=n=>{
+  if(n==='总纲与真题框架')return 998
+  if(n==='核心专题')return 999
+  const numMap={一:1,二:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10,十一:11,十二:12,十三:13,十四:14,十五:15}
+  const m=n.match(/第([0-9]+|[一二三四五六七八九十]+)章/)
+  if(m)return Number(m[1])||numMap[m[1]]||50
+  return 200
+ }
+ return list.sort((a,b)=>rank(a.name)-rank(b.name)||a.name.localeCompare(b.name,'zh'))
+}
+function ensureKbSelection(){
+ const vm=activeKbVaultMeta()
+ const validSubjs=vm.subjects.length?vm.subjects:(S.desk.subjects||[])
+ const active=S.desk.list.filter(t=>!t.archived&&!t.demoOnly&&(t.vault===vm.id||validSubjs.includes(t.subject)))
+ if(!kbSubj||!validSubjs.includes(kbSubj)){
+  const t=active.find(x=>x.k===kbId)||active[0]
+  kbSubj=(t&&validSubjs.includes(t.subject))?t.subject:validSubjs[0]||''
+ }
+ const subItems=active.filter(x=>x.subject===kbSubj)
+ const chs=kbChaptersFor(kbSubj,subItems)
+ if(!kbChap||!chs.some(c=>c.name===kbChap)){
+  const t=subItems.find(x=>x.k===kbId)||subItems[0]
+  kbChap=t?chapterOfTopic(t):(chs[0]?.name||'核心专题')
  }
 }
+function ensureKbFolders(){
+ ensureKbSelection()
+ if(!kbOpen){
+  kbOpen=new Set([kbSubj])
+  kbChapOpen.add(kbSubj+'::'+kbChap)
+ }
+}
+function defaultNodeMarkdown(t){
+ if(t.markdown&&t.markdown.trim())return t.markdown
+ const c=S.cards[t.k-3]
+ const parts=[]
+ parts.push('## 核心要点\n\n'+(c?.body||t.answer||'').trim())
+ if(c?.trap)parts.push('> [!warning] 易混提醒\n> '+c.trap.replace(/\n/g,'\n> '))
+ const rec=(c?.recall||t.prompt||'').trim()
+ if(rec)parts.push('## 闭卷抽背\n\n'+rec+(c?.answer?'\n\n**参考要点：**\n'+c.answer:''))
+ if(t.personal&&t.personal.trim())parts.push('## 我的理解与口诀\n\n'+t.personal.trim())
+ return parts.join('\n\n')
+}
+function renderKbMd(raw){
+ const byName=new Map(S.desk.list.filter(x=>!x.archived).map(x=>[x.name,x.k]))
+ const fmt=s=>esc(s)
+  .replace(/\[\[([^\]]+)\]\]/g,(_,name)=>{
+   const mb=name.match(/^MB-(\d+)(?:_|$)/)
+   if(mb)return '<button type="button" class="kb-wikilink" data-do="mb:show:'+Number(mb[1])+'">错题 #'+Number(mb[1])+'</button>'
+   const hitK=byName.get(name.split('|')[0].trim())
+   return hitK!=null?'<button type="button" class="kb-wikilink" data-do="kbsel'+hitK+'">[['+esc(name.trim())+']]</button>':'<span class="kb-wikilink is-missing">[['+esc(name.trim())+']]</span>'
+  })
+  .replace(/`([^`]+)`/g,'<code>$1</code>')
+  .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
+ const lines=String(raw||'').split('\n')
+ let html='',inList=false,inCallout=false
+ const closeList=()=>{if(inList){html+='</ul>';inList=false}}
+ const closeCallout=()=>{if(inCallout){html+='</div>';inCallout=false}}
+ for(const line of lines){
+  const t=line.trim()
+  if(!t){closeList();closeCallout();continue}
+  if(/^>\s*\[!warning\]\s*/i.test(t)){
+   closeList();closeCallout();inCallout=true
+   html+='<div class="box kb-trap"><b>'+esc(t.replace(/^>\s*\[!warning\]\s*/i,'')||'易混提醒')+'</b>'
+   continue
+  }
+  if(/^>\s?/.test(t)){
+   closeList()
+   if(!inCallout){inCallout=true;html+='<div class="box kb-trap">'}
+   html+='<p>'+fmt(t.replace(/^>\s?/,''))+'</p>'
+   continue
+  }
+  closeCallout()
+  if(/^###\s+/.test(t)){closeList();html+='<h4>'+fmt(t.slice(4))+'</h4>';continue}
+  if(/^##\s+/.test(t)){closeList();html+='<h3>'+fmt(t.slice(3))+'</h3>';continue}
+  if(/^#\s+/.test(t)){closeList();html+='<h3>'+fmt(t.slice(2))+'</h3>';continue}
+  if(/^[-*•]\s+/.test(t)){if(!inList){html+='<ul>';inList=true}html+='<li>'+fmt(t.slice(2))+'</li>';continue}
+  closeList()
+  html+='<p>'+fmt(t)+'</p>'
+ }
+ closeList();closeCallout()
+ return html||'<p class="muted">暂无内容，点上方「编辑 Markdown」开始整理。</p>'
+}
+function allBacklinksFor(t){
+ const map=new Map()
+ // 1. Question-backed & manual links from qbank graph
+ for(const edge of (S.qbank?.linksByK?.[t.k]||[])){
+  map.set(edge.toK,{...edge})
+ }
+ // 2. [[Wikilinks]] from Markdown / personal notes
+ const mdSelf=(t.markdown||'')+'\n'+(t.personal||'')
+ for(const other of S.desk.list){
+  if(other.k===t.k||other.archived)continue
+  const mdOther=(other.markdown||'')+'\n'+(other.personal||'')
+  const wikiHit=mdSelf.includes('[['+other.name+']]')||mdOther.includes('[['+t.name+']]')
+  if(wikiHit&&!map.has(other.k)){
+   map.set(other.k,{toK:other.k,name:other.name,subject:other.subject,kind:'wiki',evidence:'Markdown [[双链]] 互引',questions:[],manualIds:[]})
+  }
+ }
+ return [...map.values()]
+}
+
 function kbTreeHtml(){
  ensureKbFolders()
+ const vm=activeKbVaultMeta()
+ const vaultSubjs=vm.subjects.length?vm.subjects:S.desk.subjects
  const d=S.desk,q=filter.trim()
- const match=t=>!q||[t.subject,t.name,t.answer,t.personal].join('').includes(q)
- const activeList=d.list.filter(t=>!t.archived)
- const archivedList=d.list.filter(t=>t.archived&&match(t))
+ const match=t=>!q||[t.subject,chapterOfTopic(t),t.name,t.answer,t.personal,t.markdown].join('').includes(q)
+ const inVault=t=>t.vault===vm.id||vaultSubjs.includes(t.subject)
+ const activeList=d.list.filter(t=>!t.archived&&!t.demoOnly&&inVault(t))
+ const archivedList=d.list.filter(t=>t.archived&&!t.demoOnly&&inVault(t)&&match(t))
  const caret=open=>'<svg class="tree-caret'+(open?' open':'')+'" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5 8 6 4 9.5"/></svg>'
  const folderIcon='<svg class="tree-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z"/></svg>'
- const fileIcon='<svg class="tree-ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></svg>'
+ const mapIcon='<svg class="tree-ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 11.2 16.5 7M7.5 12.8 16.5 17"/></svg>'
+ const fileIcon='<svg class="tree-ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></svg>'
 
  let html=''
- for(const sub of d.subjects){
+ for(const sub of vaultSubjs){
   const items=activeList.filter(t=>t.subject===sub&&match(t)).sort((a,b)=>a.k-b.k)
   if(q&&!items.length)continue
   const open=!!q||kbOpen.has(sub)
-  const passed=items.filter(t=>t.status==='已通关').length
+  const chaps=kbChaptersFor(sub,items)
   html+='<div class="tree-group">'+
-   '<button type="button" class="tree-folder" data-do="kbfold:'+esc(sub)+'">'+caret(open)+folderIcon+'<span class="tree-name">'+esc(sub)+'</span><small class="tree-count">'+(passed?passed+'/':'')+items.length+'</small></button>'+
-   (open?'<div class="tree-children">'+items.map(t=>'<button type="button" data-do="kbsel'+t.k+'" class="tree-file'+(kbView==='card'&&kbId===t.k?' on':'')+'"><i class="tree-dot st-'+({已通关:'ok',模糊:'mid',未学:'new'})[t.status]+'" title="'+t.status+'"></i><span class="tree-name">'+esc(t.name)+'</span><small class="tree-lvl">'+t.level+'</small></button>').join('')+'</div>':'')+
+   '<button type="button" class="tree-folder" data-do="kbfold:'+esc(sub)+'">'+caret(open)+folderIcon+'<span class="tree-name">'+esc(sub)+'</span><small class="tree-count">'+items.length+'</small></button>'+
+   (open?'<div class="tree-children">'+chaps.map(ch=>{
+    const ck=sub+'::'+ch.name
+    const cOpen=!!q||kbChapOpen.has(ck)
+    const isMapOn=kbView==='mindmap'&&kbSubj===sub&&kbChap===ch.name
+    return '<div class="tree-chap-group">'+
+     '<div class="tree-chap-row'+(isMapOn?' on':'')+'">'+
+      '<button type="button" class="tree-chap-toggle" data-do="kbchapfold:'+esc(ck)+'" title="展开/收起节点">'+caret(cOpen)+'</button>'+
+      '<button type="button" class="tree-chap-btn" data-do="kbmap:'+esc(ck)+'" title="查看本章思维导图">'+mapIcon+'<span class="tree-name">'+esc(ch.name)+'</span><small class="tree-count">'+ch.nodes.length+'</small></button>'+
+     '</div>'+
+     (cOpen?'<div class="tree-children tree-nodes">'+ch.nodes.map(t=>'<button type="button" data-do="kbsel'+t.k+'" class="tree-file'+(kbView==='card'&&kbId===t.k?' on':'')+'" title="'+esc(t.name)+'.md"><i class="tree-dot st-'+({已通关:'ok',模糊:'mid',未学:'new'})[t.status]+'"></i><span class="tree-name">'+esc(shortNodeName(t,ch.name))+'</span><small class="tree-lvl">.md</small></button>').join('')+'</div>':'')+
+    '</div>'
+   }).join('')+'</div>':'')+
   '</div>'
  }
 
@@ -148,15 +370,77 @@ function kbTreeHtml(){
   const archOpen=!!q||kbOpen.has('已归档')
   html+='<div class="tree-group">'+
    '<button type="button" class="tree-folder muted" data-do="kbfold:已归档">'+caret(archOpen)+folderIcon+'<span class="tree-name">已归档</span><small class="tree-count">'+archivedList.length+'</small></button>'+
-   (archOpen?'<div class="tree-children">'+archivedList.map(t=>'<button type="button" data-do="kbsel'+t.k+'" class="tree-file archived'+(kbView==='card'&&kbId===t.k?' on':'')+'"><i class="tree-dot st-new"></i><span class="tree-name">'+esc(t.name)+'</span><small class="tree-lvl">'+t.level+'</small></button>').join('')+'</div>':'')+
+   (archOpen?'<div class="tree-children">'+archivedList.map(t=>'<button type="button" data-do="kbsel'+t.k+'" class="tree-file archived'+(kbView==='card'&&kbId===t.k?' on':'')+'"><i class="tree-dot st-new"></i><span class="tree-name">'+esc(t.name)+'</span></button>').join('')+'</div>':'')+
   '</div>'
  }
+ return html||'<p class="muted tree-empty">没有匹配的节点</p>'
+}
 
- return html||'<p class="muted tree-empty">没有匹配的考点</p>'
+function kbMindMapPane(){
+ ensureKbSelection()
+ const active=S.desk.list.filter(t=>!t.archived&&t.subject===kbSubj)
+ const chaps=kbChaptersFor(kbSubj,active)
+ const curChap=chaps.find(c=>c.name===kbChap)||chaps[0]
+ if(!curChap)return '<p class="muted">当前学科暂无章节节点，点右上角「+ 新节点」创建。</p>'
+ kbChap=curChap.name
+ const nodes=curChap.nodes
+ const passed=nodes.filter(n=>n.status==='已通关').length
+
+ // Collect unique question-backed links touching any node in this chapter
+ const pairMap=new Map()
+ for(const n of nodes){
+  for(const lk of allBacklinksFor(n)){
+   const key=Math.min(n.k,lk.toK)+':'+Math.max(n.k,lk.toK)
+   if(!pairMap.has(key))pairMap.set(key,{from:n,toK:lk.toK,toName:lk.name,toSubj:lk.subject,kind:lk.kind,evidence:lk.evidence,questions:lk.questions||[]})
+  }
+ }
+ const pairs=[...pairMap.values()].slice(0,8)
+
+ const vm=activeKbVaultMeta()
+ return '<div class="ob-crumb"><span>'+esc(vm.name)+' <i>/</i> '+esc(kbSubj)+' <i>/</i> <b>'+esc(curChap.name)+'</b></span><div class="ob-meta">'+
+  btn('同步 .md','kbSyncDisk','link')+
+  btn('+ 节点','newNodeInChap','primary')+
+ '</div></div>'+
+ '<div class="mm-stage">'+
+  '<div class="mm-root">'+
+   '<small>'+esc(kbSubj)+'</small>'+
+   '<b>'+esc(curChap.name)+'</b>'+
+   '<span>'+nodes.length+' 节点 · '+passed+' 通关</span>'+
+  '</div>'+
+  '<div class="mm-branches">'+
+   nodes.map(n=>{
+    const qCnt=(S.qbank?.byK?.[n.k]||0)+((S.qbank?.mcqForCard?.[n.k]||[]).filter(mk=>mk!==n.k).length)
+    const lkCnt=allBacklinksFor(n).length
+    const wCnt=n.wrongCount||0
+    const preview=String(n.markdown||S.cards[n.k-3]?.body||n.answer||'').replace(/[#>*`]/g,'').replace(/\s+/g,' ').slice(0,48)
+    return '<div class="mm-branch"><button type="button" class="mm-node'+(wCnt?' has-err':'')+'" data-do="kbsel'+n.k+'">'+
+     '<div class="mm-node-top"><i class="tree-dot st-'+({已通关:'ok',模糊:'mid',未学:'new'})[n.status]+'"></i><b>'+esc(shortNodeName(n,curChap.name))+'</b><span class="mm-md-tag">.md</span></div>'+
+     (preview?'<p>'+esc(preview)+'…</p>':'')+
+     '<div class="mm-node-meta"><span>'+n.level+'</span>'+(wCnt?'<span class="mm-err-badge">错 '+wCnt+'</span>':'')+(qCnt?'<span>题 '+qCnt+'</span>':'')+(lkCnt?'<span class="mm-lk-badge">⇄ '+lkCnt+'</span>':'')+'</div>'+
+    '</button></div>'
+   }).join('')+
+   '<div class="mm-branch"><button type="button" class="mm-node mm-add-node" data-do="newNodeInChap">+ 添加节点</button></div>'+
+  '</div>'+
+ '</div>'+
+ '<div class="rm-section kb-graph-sec">'+
+  '<div class="rm-head"><div class="rm-head-l"><h3>本章题目双链</h3><small>同题共现或易混选项自动连线</small></div></div>'+
+  (pairs.length?'<div class="kb-pair-list">'+pairs.map(pr=>'<div class="kb-pair-row">'+
+   '<div class="kb-pair-nodes">'+
+    '<button type="button" class="kb-chip" data-do="kbsel'+pr.from.k+'">'+esc(shortNodeName(pr.from,curChap.name))+'</button>'+
+    '<span class="kb-pair-arrow">⇄</span>'+
+    '<button type="button" class="kb-chip" data-do="kbsel'+pr.toK+'">'+esc(pr.toName)+'</button>'+
+   '</div>'+
+   '<div class="kb-pair-ev">'+
+    '<small>依据：'+esc(pr.evidence)+'</small>'+
+    (pr.questions[0]?'<button type="button" class="link" data-do="eqbyid:'+pr.questions[0].id+'">看原题 →</button>':'')+
+   '</div>'+
+  '</div>').join('')+'</div>':'<p class="muted" style="font-size:13px;margin:4px 0">打开任意节点可手动添加以真题为依据的双链，或通过题库自动关联。</p>')+
+ '</div>'
 }
 
 function kbDocumentHtml(){
  const d=S.desk
+ if(kbView==='mindmap')return kbMindMapPane()
  if(kbView==='new')return kbNewCardPane()
  if(kbView==='files')return kbFilesPane()
  if(kbView==='journal')return kbJournalPane()
@@ -164,43 +448,77 @@ function kbDocumentHtml(){
 
  let t=item(kbId)
  if(!t){t=d.list.find(x=>!x.archived)||d.list[0];kbId=t?.k??3}
- if(!t)return '<p class="muted">从左侧目录树选择一个考点，或点击「+」新建考点。</p>'
+ if(!t)return '<p class="muted">从左侧章节树选择导图或 Markdown 节点。</p>'
+ const chap=chapterOfTopic(t)
+ kbSubj=t.subject;kbChap=chap
  const c=S.cards[t.k-3]
- const linked=d.list.filter(r=>r.k!==t.k&&!r.archived&&(t.personal.includes('[['+r.name+']]')||r.personal.includes('[['+t.name+']]')))
+ const backlinks=allBacklinksFor(t)
+ const extraMcqs=(S.qbank?.mcqForCard?.[t.k]||[]).filter(mk=>mk!==t.k).length
+ const linkedTotal=extraMcqs+(S.qbank?.byK?.[t.k]||0)
+ const mdRaw=defaultNodeMarkdown(t)
+ const otherNodes=d.list.filter(x=>!x.archived&&x.k!==t.k)
 
- return '<div class="ob-crumb"><span>'+esc(t.subject)+'</span><div class="ob-meta"><span class="st-pill st-'+({已通关:'ok',模糊:'mid',未学:'new'})[t.status]+'">'+t.level+' · '+(t.archived?'已归档':t.status+(t.count?' · 下次 '+t.due:''))+'</span>'+btn(t.archived?'恢复':'归档',(t.archived?'restore':'archive')+t.k,'link')+'</div></div>'+
-  '<h2 class="ob-title">'+esc(t.name)+'</h2>'+
-  '<div class="kb-body">'+esc(c?.body||t.answer)+'</div>'+
-  (c?.trap?'<div class="box kb-trap"><b>易混提醒</b>\n'+esc(c.trap)+'</div>':'')+
-  '<div class="kb-recall"><h3>合上书，试着说一遍</h3><div class="kb-prompt">'+esc(c?.recall||t.prompt)+'</div>'+(c?.answer?'<details><summary>展开参考要点</summary>'+box(c.answer)+'</details>':'')+'</div>'+
-  '<div class="row kb-cta">'+(t.k<1000?btn('练选择题','q'+t.k,'primary'):'')+btn('闭卷作答','train'+t.k,t.k<1000?'on':'primary')+btn('让 Pi 抽背','piOral'+t.k,'link')+'</div>'+
-  '<div class="line kb-linked-qs"><div class="row"><h3>关联题库与真题 <small>('+((S.qbank?.mcqForCard?.[t.k]?.length||0)+(S.qbank?.byK?.[t.k]||0))+' 项)</small></h3>'+(S.qbank?.byK?.[t.k]?btn('去题库专刷本考点 →','eqopen:'+t.k,'link'):'')+'</div><div id="kbLinkedQs">'+kbLinkedQuestionsHtml(t.k)+'</div></div>'+
-  '<div class="line kb-note"><h3>我的理解与口诀</h3><textarea id="personal" placeholder="记下自己的例子或口诀，可用 [[考点名]] 双向关联其他考点">'+esc(t.personal)+'</textarea>'+
-  row(btn('保存笔记','personalSave','on')+(linked.length?'<span class="kb-links">反向/双向链接：'+linked.map(r=>btn(esc(r.name),'kbsel'+r.k,'link')).join(' · ')+'</span>':''))+'</div>'+
+ return '<div class="ob-crumb">'+
+   '<span>'+esc(t.subject)+' <i>/</i> <button type="button" class="link" style="padding:0;font-size:13px" data-do="kbmap:'+esc(t.subject+'::'+chap)+'">'+esc(chap)+'（导图）</button> <i>/</i> <b>'+esc(shortNodeName(t,chap))+'.md</b></span>'+
+   '<div class="ob-meta">'+(t.wrongCount?'<span class="w-badge high">错 '+t.wrongCount+'</span>':'')+'<span class="st-pill st-'+({已通关:'ok',模糊:'mid',未学:'new'})[t.status]+'">'+t.level+' · '+(t.archived?'已归档':t.status)+'</span>'+btn('同步','kbSyncDisk','link')+btn(t.archived?'恢复':'归档',(t.archived?'restore':'archive')+t.k,'link')+'</div>'+
+  '</div>'+
+  '<div class="kb-doc-head"><h2 class="ob-title">'+esc(t.name)+'</h2><div class="kb-doc-ops">'+
+   btn(kbMdEdit?'取消':'编辑','kbMdToggle',kbMdEdit?'on':'secondary')+
+   btn('抽背','train'+t.k,'primary')+
+   btn('测变式','kbVar:'+t.k,'on')+
+   btn('AI 辨析','piOral'+t.k,'link')+
+  '</div></div>'+
+  (kbMdEdit
+   ? '<div class="kb-md-editor">'+
+      '<label class="ob-field" style="margin-top:0">章节<input id="kbMdChap" value="'+esc(chap)+'" placeholder="如 第六章 记忆"></label>'+
+      '<label class="ob-field">正文<textarea id="kbMdText" class="kb-md-area">'+esc(mdRaw)+'</textarea></label>'+
+      '<div class="ui-actions">'+btn('取消','kbMdToggle','link')+btn('保存','kbMdSave','primary')+'</div>'+
+     '</div>'
+   : '<div class="kb-md-view">'+renderKbMd(mdRaw)+'</div>'
+  )+
+  '<div class="rm-section kb-bl-sec">'+
+   '<div class="rm-head"><div class="rm-head-l"><h3>双向关联 <small>('+backlinks.length+')</small></h3></div>'+
+   '<div class="rm-ops">'+btn(kbLinkForm?'收起':'+ 双链','kbLinkToggle','secondary')+'</div></div>'+
+   (kbLinkForm?'<div class="rm-editor" style="margin-bottom:10px">'+
+    '<label class="ob-field" style="margin-top:0">关联节点<select id="kbLinkTo">'+otherNodes.map(x=>'<option value="'+x.k+'">'+esc(x.subject+' · '+x.name)+'</option>').join('')+'</select></label>'+
+    '<label class="ob-field">题目依据<input id="kbLinkEv" placeholder="如：2025年真题第12题易混对比"></label>'+
+    '<div class="ui-actions">'+btn('取消','kbLinkToggle','link')+btn('添加','kbLinkAdd','primary')+'</div>'+
+   '</div>':'')+
+   (backlinks.length?'<div class="kb-bl-list">'+backlinks.map(lk=>'<div class="kb-bl-row">'+
+    '<div class="kb-bl-main">'+
+     '<div class="kb-bl-top"><button type="button" class="kb-chip" data-do="kbsel'+lk.toK+'">⇄ '+esc(lk.name)+'</button><small>'+esc(lk.subject)+'</small>'+(lk.manualIds?.[0]?btn('移除','kbLinkDel:'+lk.manualIds[0],'link'):'')+'</div>'+
+     '<p class="kb-bl-ev">'+esc(lk.evidence)+'</p>'+
+     (lk.questions?.length?'<div class="kb-bl-qs">'+lk.questions.slice(0,2).map(q=>'<button type="button" class="kb-q-mini" data-do="eqbyid:'+q.id+'">'+esc(q.source+' #'+q.qnum+' · '+q.stem.slice(0,34))+'…</button>').join('')+'</div>':'')+
+    '</div>'+
+   '</div>').join('')+'</div>':'<p class="muted" style="font-size:13px;margin:4px 0">暂无关联节点。</p>')+
+  '</div>'+
+  (linkedTotal?'<div class="rm-section kb-linked-qs"><div class="rm-head"><div class="rm-head-l"><h3>关联题目 <small>('+linkedTotal+')</small></h3></div>'+(S.qbank?.byK?.[t.k]?btn('去题库','eqopen:'+t.k,'link'):'')+'</div><div id="kbLinkedQs">'+kbLinkedQuestionsHtml(t.k)+'</div></div>':'')+
   '<div class="kb-source"><small>来源：'+esc(sourceOf(t))+'</small>'+(c?.url?' <a target="_blank" rel="noopener noreferrer" href="'+c.url+'">'+esc(c.origin)+' ↗</a>':'')+'</div>'
 }
 
 function kbNewCardPane(){
- return '<div class="ob-crumb"><span>知识库 <i>/</i> <b>新建考点</b></span>'+btn('返回','kbview:card','link')+'</div>'+
-  '<h2 class="ob-title">新建自定义考点</h2>'+
-  '<div class="grid compact-grid"><label>所属学科<select id="discipline">'+opts(S.desk.subjects,draft.subject)+'</select></label><label>目标层级<select id="depth">'+opts(['L1','L2','L3'],draft.level||'L2')+'</select></label></div>'+
-  '<label class="ob-field">考点名称<input id="cardName" placeholder="例如：布洛卡失语与威尔尼克失语对比" value="'+esc(draft.name||'')+'"></label>'+
-  '<label class="ob-field">抽背问题<textarea id="front" placeholder="合上书时要回答的问题">'+esc(draft.prompt||'')+'</textarea></label>'+
-  '<label class="ob-field">参考要点<textarea id="back" placeholder="核心关键词与得分要点">'+esc(draft.answer||'')+'</textarea></label>'+
-  '<label class="ob-field">来源备注<input id="origin" placeholder="教材与页码（选填）" value="'+esc(draft.source||'')+'"></label>'+
-  row(btn('确认入库','storeCard','primary')+btn('取消','kbview:card'))
+ ensureKbSelection()
+ const vm=activeKbVaultMeta()
+ const subList=vm.subjects.length?vm.subjects:S.desk.subjects
+ return '<div class="ob-crumb"><span>'+esc(vm.name)+' <i>/</i> <b>新建 Markdown 节点</b></span>'+btn('返回导图','kbview:mindmap','link')+'</div>'+
+  '<h2 class="ob-title">在「'+esc(vm.name)+'」新建章节节点（.md）</h2>'+
+  '<div class="grid compact-grid"><label>所属学科<select id="discipline">'+opts(subList,subList.includes(draft.subject)?draft.subject:kbSubj)+'</select></label><label>所属章节<input id="cardChapter" placeholder="如 第一章 核心概念" value="'+esc(draft.chapter||kbChap||'')+'"></label></div>'+
+  '<div class="grid compact-grid"><label>节点名称<input id="cardName" placeholder="例如：工作记忆四成分模型" value="'+esc(draft.name||'')+'"></label><label>目标层级<select id="depth">'+opts(['L1','L2','L3'],draft.level||'L2')+'</select></label></div>'+
+  '<label class="ob-field">闭卷抽背问题<textarea id="front" placeholder="合上书时要能答出的核心问题">'+esc(draft.prompt||'')+'</textarea></label>'+
+  '<label class="ob-field">Markdown 正文与要点（支持 [[节点名]] 双链）<textarea id="back" placeholder="核心要点、易混对比与自创口诀">'+esc(draft.answer||'')+'</textarea></label>'+
+  '<label class="ob-field">来源备注（选填）<input id="origin" placeholder="教材/真题出处" value="'+esc(draft.source||'')+'"></label>'+
+  row(btn('创建 .md 节点','storeCard','primary')+btn('取消','kbview:mindmap'))
 }
 
 function kbFilesPane(){
+ const vm=activeKbVaultMeta()
  const localCnt=S.calendar?.local?.length||0
- return '<div class="ob-crumb"><span>资料与记录 <i>/</i> <b>教材与导出</b></span></div>'+
-  '<h2 class="ob-title">本地资料与导出</h2>'+
-  '<p class="muted">支持文字版 PDF、DOCX、TXT、Markdown（单文件最大 64 MB），导入后可在「问 Pi」中全文检索并引用。</p>'+
-  (localCnt?'<div class="box">已通过本机资料索引关联 <b>'+localCnt+' 份</b> PDF（思维导图、历年真题与模拟卷），在「学习日历」中可直接点击「打开导图 / 打开试卷」一键调用系统阅读器打开（含扫描件）。</div>':'')+
-  '<input id="upload" multiple type="file" accept=".md,.txt,.pdf,.docx"><div id="result"></div>'+
-  '<div class="line"><h3>已入库全文检索资料 <small>('+S.files.length+' 份)</small></h3>'+
-  S.files.map((f,i)=>'<div class="line">'+row('<span><b>'+esc(f.name)+'</b> <small>'+f.n+' 段</small></span>'+btn('用这份资料问 Pi','piFile'+i,'on'))+'</div>').join('')+'</div>'+
-  '<div class="line"><h3>导出学习快照</h3><p class="muted">在本地生成包含资料清单、错题与复习计划的三页 Markdown 快照，可用 Markdown 阅读器打开。</p>'+btn('生成 Markdown 快照','export','primary')+'<div id="path"></div></div>'
+ return '<div class="ob-crumb"><span>'+esc(vm.name)+' <i>/</i> <b>资料导入</b></span></div>'+
+  '<h2 class="ob-title">'+esc(vm.name)+' · 资料导入</h2>'+
+  '<p class="muted">支持 PDF / DOCX / MD / TXT（最大 64 MB）。'+(localCnt?'本机已索引 '+localCnt+' 份 PDF。':'')+'</p>'+
+  '<div class="kb-upload-bar"><input id="upload" multiple type="file" accept=".md,.txt,.pdf,.docx"><label class="kb-auto-chk"><input id="autoCompileOnUpload" type="checkbox"'+(kbAutoOnUpload?' checked':'')+'> 上传后自动建库</label></div><div id="result"></div>'+
+  '<div id="kbSourcePanel">'+kbSourceAnalysisHtml()+'</div>'+
+  '<div class="line"><div class="row"><h3>导出快照</h3>'+btn('导出','export','on')+'</div><div id="path"></div></div>'
 }
 
 function kbJournalPane(){
@@ -218,16 +536,24 @@ function kbHistoryPane(){
 function knowledgeBase(){
  ensureKbFolders()
  const d=S.desk
- const stats=[1,2,3].map(n=>{const g=d.list.filter(t=>!t.archived&&t.level==='L'+n);return '<span><b>L'+n+'</b> '+g.filter(t=>t.status==='已通关').length+'/'+g.length+'</span>'}).join('')
- const allOpen=d.subjects.every(s=>kbOpen.has(s))
- return '<div class="ob-shell">'+
-   '<aside class="ob-sidebar"><button type="button" class="ob-toggle" data-do="kbBrowse" aria-expanded="'+kbBrowse+'">考点目录与资料<span>'+(kbBrowse?'收起 ↑':'展开 ↓')+'</span></button><div class="ob-browser">'+
-    '<div class="ob-bar"><input id="filter" placeholder="筛选考点或笔记…" value="'+esc(filter)+'">'+
-     '<button type="button" class="ob-icon-btn" data-do="newCard" title="新建考点" aria-label="新建考点">+</button>'+
+ const vaults=kbVaultList()
+ const vm=activeKbVaultMeta()
+ const inVault=t=>!t.archived&&!t.demoOnly&&(t.vault===vm.id||vm.subjects.includes(t.subject))
+ const stats=[1,2,3].map(n=>{const g=d.list.filter(t=>inVault(t)&&t.level==='L'+n);return '<span><b>L'+n+'</b> '+g.filter(t=>t.status==='已通关').length+'/'+g.length+'</span>'}).join('')
+ const allOpen=vm.subjects.every(s=>kbOpen.has(s))
+ const vaultBar=vaults.length>1
+  ? '<div class="kb-vault-bar" role="tablist" aria-label="三大知识库分区">'+
+     vaults.map(v=>'<button type="button" role="tab" aria-selected="'+(v.id===vm.id)+'" class="kb-vault-tab'+(v.id===vm.id?' on':'')+'" data-do="kbvault:'+esc(v.id)+'"><span>'+esc(v.short)+'</span><small>'+v.count+'</small></button>').join('')+
+    '</div>'
+  : ''
+ return vaultBar+'<div class="ob-shell">'+
+   '<aside class="ob-sidebar"><button type="button" class="ob-toggle" data-do="kbBrowse" aria-expanded="'+kbBrowse+'">'+esc(vm.name)+'目录<span>'+(kbBrowse?'收起 ↑':'展开 ↓')+'</span></button><div class="ob-browser">'+
+    '<div class="ob-bar"><input id="filter" placeholder="筛选本库考点或笔记…" value="'+esc(filter)+'">'+
+     '<button type="button" class="ob-icon-btn" data-do="newCard" title="在本库新建考点" aria-label="在本库新建考点">+</button>'+
      '<button type="button" class="ob-icon-btn" data-do="kbtoggleall" title="'+(allOpen?'全部收起':'全部展开')+'" aria-label="'+(allOpen?'全部收起':'全部展开')+'">'+(allOpen?'−':'≡')+'</button>'+
     '</div>'+
     '<div class="ob-tree" id="kbTreeBody">'+kbTreeHtml()+'</div>'+
-    '<div class="kb-stats" title="各层级已通关考点数 / 考点总数">'+stats+'</div>'+
+    '<div class="kb-stats" title="本库各层级已通关考点数 / 总数">'+stats+'</div>'+
    '</div></aside>'+
    '<article class="ob-doc">'+kbDocumentHtml()+'</article>'+
   '</div>'
@@ -314,7 +640,7 @@ function examBankPanel(){
   '<div class="eq-filters">'+
    '<label>学科<select id="eqSubjSel" class="inline-select">'+opts(['全部',...S.desk.subjects],eqSubj)+'</select></label>'+
    '<label>试卷<select id="eqSrcSel" class="inline-select">'+opts(srcs,eqSrc)+'</select></label>'+
-   '<label>题型<select id="eqTypeSel" class="inline-select">'+opts(['全部','单选','多选','简答','综合'],eqType)+'</select></label>'+
+   '<label>题型<select id="eqTypeSel" class="inline-select">'+opts(['全部','单选','多选','简答','综合','计算','论述','辨析','案例','作文'],eqType)+'</select></label>'+
    '<input id="eqSearch" value="'+esc(eqQuery)+'" placeholder="搜索题干关键词…">'+
   '</div>'+
   '<div id="eqListHost">'+examBankListHtml()+'</div>'
@@ -322,15 +648,19 @@ function examBankPanel(){
 function studioPanel(){
  const t=item(focusId)||{k:-1,name:'未关联考点',subject:activeExamQ?.subject||''}
  if(!task){task=t.prompt;taskSource=t.answer}
- const rule=GRADING_RULES[template]||GRADING_RULES.概念简答
+ const gRules=activeGradingRules()
+ const ruleNames=Object.keys(gRules)
+ if(!gRules[template])template=ruleNames[0]
+ const rule=gRules[template]
+ const examTag=S.examProfile?.shortName||'考研'
  return '<div class="studio-wrap">'+
   panel((focusId<0?box('试卷主观题单独留档。确认关联后再写入考点复习。')+btn('保存原答','saveRaw','on')+'<label>关联考点（可选）<select id="confirmTopic"><option value="">暂不关联</option>'+options(-1)+'</select></label>':'')+(t.last?.rating===1?'<div class="box brain-err">上次失误 · '+esc(t.last.detail.cause||t.last.detail.reason||'建议再练一次')+'</div>':'')+
    (activeExamQ?'<div class="eq-topic-bar"><span>正在模拟作答：<b>'+esc(activeExamQ.source)+' · '+esc(activeExamQ.qtype)+' #'+activeExamQ.qnum+'</b>'+(activeExamQ.rubric?'（已挂载原卷评分标准）':'')+'</span>'+btn('返回题库','qtab1','on')+(focusId<0?'':btn('看关联知识点','read'+t.k,'link'))+'</div>':'')+
    (focusId<0?'':'<div class="row"><select id="focus" class="inline-select">'+options(t.k)+'</select><div class="seg">'+btn('独立抽背','train'+t.k,level===2?'on':'')+btn('迁移应用','deep'+t.k,level===3?'on':'')+btn('看原考点','read'+t.k,'link')+'</div></div>')+
-   '<div class="grade-rule-bar"><div class="row"><b>312 模拟阅卷规则</b><select id="rubric" class="inline-select">'+opts(Object.keys(rubrics),template)+'</select><span class="mem-badge">满分 '+rule.full+' 分</span></div><small>'+esc(rule.brief)+'</small></div>'+
+   '<div class="grade-rule-bar"><div class="row"><b>'+esc(examTag)+' 模拟阅卷规则</b><select id="rubric" class="inline-select">'+opts(ruleNames,template)+'</select><span class="mem-badge">满分 '+rule.full+' 分</span></div><small>'+esc(rule.brief)+'</small></div>'+
    '<div class="studio-prompt"><textarea id="task" aria-label="题目">'+esc(task)+'</textarea></div>'+
    (clue?box(level===3?'提示：尝试换一个条件，原来的结论还成立吗？':'提示：先说这个概念关注什么，再说明如何区分相邻概念。'):'')+
-   '<textarea id="response" class="studio-answer" placeholder="先合上书按 312 踩点规范写出你的答案（建议分点编号、关键词放句首）…">'+esc(response)+'</textarea>'+
+   '<textarea id="response" class="studio-answer" placeholder="先合上书按采分点规范写出你的答案（建议分点编号、关键词放句首）…">'+esc(response)+'</textarea>'+
    row('<div class="row">'+(focusId<0?btn('交给 Pi 阅卷','piGrade','primary'):btn('模拟阅卷','coach3','primary'))+btn(revealed?'已展开参考/评分细则':'核对参考要点','reveal','')+(revealed?'':btn('看线索','clue','')+btn('问 Pi 要提示','askHint','link'))+'</div><div class="row">'+btn('语音输入','dictate')+btn('拍题 / 识图','photoAnswer')+'</div>')+
    '<input hidden id="picture" type="file" accept="image/jpeg,image/png">'+
    (revealed?box((variant?'复核答案':activeExamQ?.rubric?'原卷参考答案与评分标准':'参考要点')+'\n'+taskSource):'')+
@@ -348,35 +678,110 @@ function studioPanel(){
    '</details>')+
  '</div>'
 }
+function mistakeBookPage(embedded=false){
+ const mb=S?.mistakes||{items:[],stats:{active:0,mastered:0,dueToday:0,highConf:0,stubborn:0,byVault:{},byCause:[]}}
+ const st=mb.stats||{}
+ const pages=S?.examProfile?.subjectPages||[]
+ const vaults=[['all','全部'],...(pages.length?pages.map(p=>[p.id,p.id==='major'?'专业课':p.id==='foreign'?'英语':'政治']):[['major','专业课'],['foreign','英语'],['politics','政治']])]
+ const subOpts=S?.examProfile?.subjects?.length?S.examProfile.subjects:(S?.desk?.subjects||['专业课'])
+ const causes=['全部','概念混淆','细节漏记','方法误用','审题陷阱']
+ const filtered=(mb.items||[]).filter(m=>{
+  if(mbStatus==='due')return m.status==='active'&&m.dueDay&&m.dueDay<=S.today
+  if(mbStatus==='high')return m.status==='active'&&m.highConf
+  if(mbStatus==='active'||mbStatus==='mastered')if(m.status!==mbStatus)return false
+  if(mbVault!=='all'&&m.vault!==mbVault)return false
+  if(mbCause!=='全部'&&m.cause!==mbCause)return false
+  return true
+ })
+
+ const headBar='<div class="ui-head">'+
+  '<div class="seg-bar">'+vaults.map(([id,lbl])=>btn(lbl,'mb:vault:'+id,mbVault===id?'on':'')).join('')+'</div>'+
+  '<div class="row" style="gap:6px">'+
+   btn(mbAdding?'收起':'+ 录错题','mb:toggleAdd',mbAdding?'on':'primary')+
+   btn('AI 复盘','mb:aiReview','secondary')+
+  '</div>'+
+ '</div>'
+
+ const kpis='<div class="mb-kpis">'+
+  `<button type="button" class="mb-kpi${mbStatus==='active'?' on':''}" data-do="mb:st:active"><small>待消灭</small><b>${st.active||0}</b></button>`+
+  `<button type="button" class="mb-kpi${mbStatus==='due'?' on':''}" data-do="mb:st:due"><small>今日复测</small><b>${st.dueToday||0}</b></button>`+
+  `<button type="button" class="mb-kpi${mbStatus==='high'?' on':''}" data-do="mb:st:high"><small>高信心错</small><b>${st.highConf||0}</b></button>`+
+  `<button type="button" class="mb-kpi${mbStatus==='mastered'?' on':''}" data-do="mb:st:mastered"><small>已消灭</small><b>${st.mastered||0}</b></button>`+
+ '</div>'
+
+ const causeStrip=(st.active||0)>0?'<div class="mb-causes">'+causes.map(c=>btn(c,'mb:cause:'+c,mbCause===c?'on':'')).join('')+'</div>':''
+
+ const addForm=mbAdding?panel('<div class="aig-form">'+
+  '<div class="ui-head"><h3>录入错题</h3><label class="mb-ocr-btn"><input type="file" id="mbOcr" accept="image/*" hidden><span>拍照识别</span></label></div>'+
+  '<div class="aig-ctrl-grid">'+
+   '<label>学科<select id="mbSubj">'+subOpts.map(s=>'<option value="'+esc(s)+'"'+(mbDraft.subject===s?' selected':'')+'>'+esc(s)+'</option>').join('')+'</select></label>'+
+   '<label>来源<input id="mbSrc" value="'+esc(mbDraft.sourceLabel)+'" placeholder="如 肖1000 / 2025英语一"></label>'+
+  '</div>'+
+  '<label>题干与材料<textarea id="mbStem" rows="3" placeholder="粘贴错题题干、选项或拍照识别…">'+esc(mbDraft.stem)+'</textarea></label>'+
+  '<div class="aig-ctrl-grid">'+
+   '<label>我的错答<input id="mbMine" value="'+esc(mbDraft.myAnswer)+'" placeholder="如 选了 B / 漏了某条件"></label>'+
+   '<label>正确答案<input id="mbRight" value="'+esc(mbDraft.rightAnswer)+'" placeholder="如 C / 正确要点"></label>'+
+  '</div>'+
+  '<div class="aig-ctrl-grid">'+
+   '<label>关联知识节点（可选）<select id="mbTopicK"><option value="">自动匹配</option>'+options(null)+'</select></label>'+
+   '<label>错因<select id="mbCauseSel"><option value="">待 AI 诊断</option>'+['概念混淆','细节漏记','方法误用','审题陷阱'].map(c=>'<option value="'+c+'"'+(mbDraft.cause===c?' selected':'')+'>'+c+'</option>').join('')+'</select></label>'+
+  '</div>'+
+  '<label class="aig-check"><input type="checkbox" id="mbHigh"'+(mbDraft.highConf?' checked':'')+'> 高信心错（当时以为肯定对）</label>'+
+  '<div class="ui-actions">'+btn('取消','mb:toggleAdd','link')+btn('保存','mb:save','primary')+'</div>'+
+ '</div>'):''
+
+ const cardsHtml=filtered.length
+  ? filtered.map(m=>{
+   const badge=m.status==='mastered'?'<span class="w-badge ok">已消灭</span>'
+    :m.wrongCount>=2?`<span class="w-badge high">顽固 ×${m.wrongCount}</span>`
+    :m.highConf?'<span class="w-badge high">高信心错</span>'
+    :'<span class="w-badge err">待消灭</span>'
+   const dueTag=m.status==='active'&&m.dueDay?`<small>${m.dueDay<=S.today?'今日复测':m.dueDay}</small>`:`<small>${esc(m.updatedAt)}</small>`
+   const shortStem=m.stem.replace(/\s+/g,' ').slice(0,56)+(m.stem.length>56?'…':'')
+   return '<details class="wrong-item mb-card" id="mistake-'+m.id+'">'+
+    '<summary>'+badge+
+     (m.subject?'<span class="mem-badge subj">'+esc(m.subject)+'</span>':'')+
+     (m.cause?'<span class="mem-badge reason">'+esc(m.cause)+'</span>':'')+
+     '<b>'+esc(shortStem)+'</b>'+dueTag+
+    '</summary>'+
+    '<div class="mb-body">'+
+     box(m.stem+(m.options?.length?'\n'+m.options.map((o,idx)=>'ABCD'[idx]+'. '+o).join('\n'):''))+
+     '<div class="mb-ans-grid"><div><small>我的错答</small><b>'+esc(m.myAnswer||'—')+'</b></div><div><small>正确答案</small><b>'+esc(m.rightAnswer||'—')+'</b></div></div>'+
+     (m.trapNote?'<div class="mb-trap"><small>避坑边界</small>'+esc(m.trapNote)+'</div>':'')+
+     (m.analysis?'<details class="mb-ana"><summary>解析</summary>'+box(m.analysis)+'</details>':'')+
+     '<div class="mb-ops">'+
+      btn('AI 诊断','mb:diag:'+m.id,'primary')+
+      btn('变式验收','mb:var:'+m.id,'on')+
+      (m.topicK!=null&&item(m.topicK)?btn('查看考点','kbsel'+m.topicK,'secondary'):btn('关联考点','mb:kb:'+m.id,'secondary'))+
+      (m.status==='active'?btn('已消灭','mb:pass:'+m.id,''):btn('重激活','mb:reopen:'+m.id,''))+
+      (m.topicK!=null&&item(m.topicK)?btn('原节点','read'+m.topicK,'link'):'')+
+      btn('删','mb:del:'+m.id,'link')+
+     '</div>'+
+    '</div>'+
+   '</details>'
+  }).join('')
+  : '<p class="muted" style="padding:18px 0">暂无错题。刷题、真题、AI 模拟答错会自动收录，也可点右上角「+ 录错题」手动或拍照录入。</p>'
+
+ return panel(headBar+kpis+causeStrip)+addForm+panel(cardsHtml)+(embedded?'':examQueue())
+}
 function wrongBookPanel(){
- const allEv=S.events,wrongEv=wrong(),highEv=wrongEv.filter(e=>e.conf===3)
- const list=wrongFilter==='high'?highEv:wrongFilter==='all'?allEv:wrongEv
- return examQueue()+panel('<div class="row"><div class="seg">'+btn('内置错题 ('+wrongEv.length+')','wfilt:wrong',wrongFilter==='wrong'?'on':'')+btn('高信心错题 ('+highEv.length+')','wfilt:high',wrongFilter==='high'?'on':'')+btn('全部作答 ('+allEv.length+')','wfilt:all',wrongFilter==='all'?'on':'')+'</div></div>'+
-  (list.length?list.map(e=>{
-   const idx=S.events.indexOf(e)
-   const [t,o,a,w]=S.bank[e.k][e.q],isErr=err(e)
-   const linkedCards=(S.qbank?.cardsForMcq?.[e.k]||[]).map(id=>item(id)).filter(Boolean)
-   return '<details class="wrong-item"><summary><span class="w-badge '+(isErr?(e.conf===3?'high':'err'):'ok')+'">'+(isErr?(e.conf===3?'高信心错':'答错'):e.hint?'提示答对':'独立答对')+'</span><b>'+esc(S.names[e.k])+'</b><small>'+e.day+'</small></summary>'+
-    box(t+'\n你的选择：'+o.split('|')[e.pick]+'\n正确答案：'+o.split('|')[a]+(e.reason&&e.reason!=='直接作答'?'\n你的理由：'+e.reason:'')+'\n解析：'+w)+
-    row(btn('再练这题','q'+e.k,'on')+btn('问 Pi 分析与易混区分','review'+idx)+btn('回原考点',e.k<3?'section1':'read'+e.k,'link'))+
-    (linkedCards.length?'<div class="kb-link-strip"><small>关联知识库：</small>'+linkedCards.map(c=>btn(esc(c.name),'read'+c.k,'kb-chip')).join('')+'</div>':'')+
-    (isErr?diagnosis(e):'')+'</details>'
-  }).join(''):'<p class="muted" style="padding:18px 0">'+(wrongFilter==='all'?'还没有作答记录，先去「内置精练」做几道吧。':'目前没有这类错题，继续保持！')+'</p>'))
+ return mistakeBookPage(true)+examQueue()
 }
 
-const slots=()=>rubrics[template].map(s=>'<label class="slot-check"><input type="checkbox"> '+s+'</label>').join('')
+const slots=()=>(rubrics[template]||['明确核心概念或原理','分点展开关键步骤与机制','结合材料/例证划清边界']).map(s=>'<label class="slot-check"><input type="checkbox"> '+s+'</label>').join('')
 const showEvidence=()=>evidence.map((r,i)=>'<details><summary><input type="checkbox" data-eid="'+i+'" '+(r.use?'checked':'')+'> '+esc(r.name+' · '+r.loc)+'</summary>'+box(r.body)+'</details>').join('')
 async function update(data){const result=await api('study',data);S=await api('state');kitCache=null;window.renderHarnessWelcome?.();return result}
 async function arrange(p){await update({...p,kind:'plan'});render(0)}
 async function coach(i){
  if(focusId<0)return toast('本题尚未关联考点，请使用主对话。')
  const m=['带学','精讲','抽背','批改','错因','对照','变式','迁移','制卡'][i]
- if(!$('#key').value&&!S.hasKey)return showSettings()
+ if(!hasModelKey())return showSettings()
  if((i===3||i===4)&&!response.trim())return toast('先写下你的作答内容')
  const picked=evidence.filter(r=>r.use)
  if(picked.length>3)return toast('最多勾选三段补充依据')
  if((i===5||i===8)&&!picked.length)return toast('请先在进阶工具中检索并勾选补充材料')
- const question=i===8?'只根据勾选的材料制卡':JSON.stringify({题目:task,作答:response,参考与评分标准:taskSource.slice(0,2200),题型与规则:template+'（'+GRADING_RULES[template].brief+'）',要求:$('#request')?.value||'',答题框架:rubrics[template],变式要求:styles[variantStyle],制卡说明:i===8?'只提炼勾选的补充材料':''})
+ const gRule=activeGradingRules()[template]||GRADING_RULES.概念简答
+ const question=i===8?'只根据勾选的材料制卡':JSON.stringify({题目:task,作答:response,参考与评分标准:taskSource.slice(0,2200),题型与规则:template+'（'+gRule.brief+'）',要求:$('#request')?.value||'',答题框架:rubrics[template]||[],变式要求:styles[variantStyle],制卡说明:i===8?'只提炼勾选的补充材料':''})
  busy=true;toast('Pi 正在阅读并批改…')
  try{
   const r=await api('ask',{...providerConfig(),key:$('#key').value,context:true,k:focusId,mode:m,question,ids:picked.map(r=>r.id),history:session.slice(-3).map(h=>[h.input,h.answer])})
@@ -420,6 +825,17 @@ async function studioChange(t){
  if(t.id==='style')variantStyle=t.selectedIndex
  if(t.id==='cause')selectedError=t.value
  if(t.dataset.eid)evidence[+t.dataset.eid].use=t.checked
+ if(t.id==='mbOcr'&&t.files[0]){
+  busy=true;toast('识别中…')
+  try{
+   const r=await api('ocr',{},t.files[0])
+   if(!r.body)return toast('未识别到文字，请换清晰照片')
+   mbDraft.stem=r.body
+   if($('#mbStem'))$('#mbStem').value=r.body
+   toast('已识别，请核对')
+  }finally{busy=false}
+  return
+ }
  if(t.id==='picture'&&t.files[0]){
   busy=true;toast('在本机识别中文，请稍候…')
   try{const r=await api('ocr',{},t.files[0]);if(!r.body)return toast('未读到文字，请换清晰的正面照片')
@@ -429,6 +845,98 @@ async function studioChange(t){
 }
 async function studioClick(a,i){
  const p=S.desk.prefs
+ const rerenderMb=()=>render(view===12?12:2)
+ if(a.startsWith('mb:')){
+  const parts=a.split(':'),cmd=parts[1],arg=parts.slice(2).join(':')
+  if(cmd==='show'){
+   const {item:m}=await api('mistakes',{op:'get',id:Number(arg)})
+   if(!m)return toast('这道错题已移除')
+   if(!S.mistakes.items.some(x=>x.id===m.id))S.mistakes.items.unshift(m)
+   mbStatus=m.status;mbVault='all';mbCause='全部'
+   render(12)
+   const card=$('#mistake-'+m.id)
+   if(card){card.open=true;card.scrollIntoView({block:'nearest'})}
+   return
+  }
+  if(cmd==='vault'){mbVault=arg;return rerenderMb()}
+  if(cmd==='st'){mbStatus=arg;return rerenderMb()}
+  if(cmd==='cause'){mbCause=arg;return rerenderMb()}
+  if(cmd==='toggleAdd'){mbAdding=!mbAdding;if(mbAdding&&!mbDraft.subject)mbDraft.subject=S?.examProfile?.subjects?.[0]||S?.desk?.subjects?.[0]||'';return rerenderMb()}
+  if(cmd==='save'){
+   const stem=$('#mbStem')?.value.trim()||''
+   if(!stem)return toast('请先填写或识别题干')
+   const tkVal=$('#mbTopicK')?.value
+   const payload={
+    op:'add',sourceKind:'manual',
+    subject:$('#mbSubj')?.value||mbDraft.subject,
+    sourceLabel:$('#mbSrc')?.value.trim()||'',
+    stem,myAnswer:$('#mbMine')?.value.trim()||'',
+    rightAnswer:$('#mbRight')?.value.trim()||'',
+    cause:$('#mbCauseSel')?.value||'',
+    topicK:tkVal!==''&&tkVal!=null?Number(tkVal):null,
+    highConf:!!$('#mbHigh')?.checked
+   }
+   const r=await api('mistakes',payload)
+   S=r.state;kitCache=null;mbAdding=false
+   mbDraft={subject:payload.subject,sourceLabel:'',stem:'',myAnswer:'',rightAnswer:'',cause:'',highConf:false}
+   toast(r.item.merged?'已合并到同类错题（错次 +1）':'已收录错题 #'+r.item.id)
+   return rerenderMb()
+  }
+  if(cmd==='aiReview'){
+   return window.sendToHarness?.('请加载 error-clinic 技能并调用 manage_mistakes(op:"stats") 与 manage_mistakes(op:"list", status:"active")，帮我复盘当前错题本里的顽固错题和高频错因，给出最有价值的 1–2 个纠偏重点，并把顽固误区同步进长期记忆。')
+  }
+  const m=(S?.mistakes?.items||[]).find(x=>x.id===Number(arg))
+  if(!m)return toast('找不到该错题')
+  if(cmd==='diag'){
+   return window.sendToHarness?.(`请加载 error-clinic，诊断我的错题 #${m.id}（${m.subject}）：\n题干：${m.stem.slice(0,500)}\n我的错答：${m.myAnswer||'未填'}\n正确答案：${m.rightAnswer||'未填'}\n请先点出我为何误选及一句话避坑边界，然后调用 manage_mistakes(op:"update", id:${m.id}, cause:..., trapNote:...) 写回错题本；若属高信心错或顽固误区请同步写入长期记忆。`)
+  }
+  if(cmd==='var'){
+   if(typeof selectAigTrack==='function')selectAigTrack(m.vault||'major')
+   drillForm.text=(m.subject?m.subject+' · ':'')+(m.cause||'错题迁移变式')
+   drillForm.quote=[m.stem.slice(0,1200),m.trapNote?'避坑边界：'+m.trapNote:'',m.analysis?'原解析：'+m.analysis.slice(0,600):''].filter(Boolean).join('\n')
+   drillForm.mistakeId=m.id
+   drillForm.k=m.topicK!=null?m.topicK:null
+   drillForm.useWeb=false
+   quizTab=6;preview=null;drill=null;verdict=null
+   render(2)
+   return toast('已带入原错题范围，点「预览材料」即可出同错因变式题')
+  }
+  if(cmd==='kb'){
+   return window.sendToHarness?.(`请把错题 #${m.id}（${m.subject}）暴露的易混边界${m.trapNote?'（'+m.trapNote+'）':''}通过 search_knowledge 找到对应知识库节点，调用 save_note_or_card(mode:"note") 写回该节点笔记；若涉及两个混淆考点请用 link_knowledge 建立题目双链。\n错题摘要：${m.stem.slice(0,300)}`)
+  }
+  if(cmd==='pass'){
+   const r=await api('mistakes',{op:'review',id:m.id,passed:true,variantPassed:true})
+   S=r.state;kitCache=null;toast('已标记消灭归档');return rerenderMb()
+  }
+  if(cmd==='reopen'){
+   const r=await api('mistakes',{op:'update',id:m.id,status:'active',dueDay:S.today})
+   S=r.state;kitCache=null;toast('已重新加入待消灭队列');return rerenderMb()
+  }
+  if(cmd==='del'){
+   const r=await api('mistakes',{op:'delete',id:m.id})
+   S=r.state;kitCache=null;toast('已删除');return rerenderMb()
+  }
+ }
+ if(a==='kbSyncDisk'){
+  const r=await api('vault-sync',{})
+  S=r.state;kitCache=null;kbOpen=null
+  render(5)
+  return toast(`已同步本地 .md（扫描 ${r.scanned} · 更新 ${r.updated} · 新导入 ${r.imported}）`)
+ }
+ if(a.startsWith('kbVar:')){
+  const tk=Number(a.slice(6)),t=item(tk)
+  if(!t)return toast('找不到该节点')
+  if(typeof selectAigTrack==='function')selectAigTrack(t.vault||'major')
+  const relMs=(S?.mistakes?.items||[]).filter(m=>m.status==='active'&&m.topicK===t.k).slice(0,2)
+  delete drillForm.mistakeId
+  drillForm.k=t.k
+  drillForm.text=t.name
+  drillForm.quote=[t.markdown||t.answer||'',...relMs.map(m=>'易错避坑：'+(m.trapNote||m.stem.slice(0,120)))].filter(Boolean).join('\n\n').slice(0,2400)
+  drillForm.useWeb=false
+  quizTab=6;preview=null;drill=null;verdict=null
+  render(2)
+  return toast('已载入「'+t.name+'.md」，点「预览材料」即可出变式')
+ }
  if(a==='kbBrowse'){
   kbBrowse=!kbBrowse
   const toggle=$('.ob-toggle')
@@ -443,10 +951,16 @@ async function studioClick(a,i){
   if($('#kbTreeBody'))$('#kbTreeBody').innerHTML=kbTreeHtml()
   return
  }
+ if(a.startsWith('kbvault:')){
+  kbVault=a.slice(8);kbSubj='';kbChap='';kbOpen=null;kbMdEdit=false;kbLinkForm=false
+  if(kbView==='card'||kbView==='new')kbView='mindmap'
+  return render(5)
+ }
  if(a==='kbtoggleall'){
   ensureKbFolders()
-  const allOpen=S.desk.subjects.every(s=>kbOpen.has(s))
-  if(allOpen){kbOpen.clear()}else{S.desk.subjects.forEach(s=>kbOpen.add(s));kbOpen.add('资料与记录')}
+  const vm=activeKbVaultMeta()
+  const allOpen=vm.subjects.every(s=>kbOpen.has(s))
+  if(allOpen){kbOpen.clear()}else{vm.subjects.forEach(s=>kbOpen.add(s));kbOpen.add('资料与记录')}
   $('#kbTreeBody').innerHTML=kbTreeHtml()
   const toggle=$('[data-do="kbtoggleall"]')
   toggle.textContent=allOpen?'≡':'−'
@@ -454,11 +968,55 @@ async function studioClick(a,i){
   toggle.setAttribute('aria-label',toggle.title)
   return
  }
+ if(a.startsWith('kbchapfold:')){
+  const key=a.slice(11)
+  if(kbChapOpen.has(key))kbChapOpen.delete(key);else kbChapOpen.add(key)
+  if($('#kbTreeBody'))$('#kbTreeBody').innerHTML=kbTreeHtml()
+  return
+ }
+ if(a.startsWith('kbmap:')){
+  const [sub,ch]=a.slice(6).split('::')
+  kbSubj=sub;kbChap=ch;kbView='mindmap';kbMdEdit=false;kbLinkForm=false;kbBrowse=false
+  ensureKbFolders();kbOpen.add(sub);kbChapOpen.add(sub+'::'+ch)
+  return render(5)
+ }
+ if(a==='newNodeInChap'){
+  ensureKbSelection()
+  draft={subject:kbSubj,chapter:kbChap,level:'L2'}
+  kbView='new';kbMdEdit=false;kbLinkForm=false;kbBrowse=false
+  return render(5)
+ }
+ if(a==='kbMdToggle'){kbMdEdit=!kbMdEdit;kbEditVersion=item(kbId)?.version;return render(5)}
+ if(a==='kbMdSave'){
+  const body=$('#kbMdText')?.value||'',chap=$('#kbMdChap')?.value?.trim()||''
+  await update({kind:'markdown',k:kbId,body,chapter:chap,version:kbEditVersion})
+  kbMdEdit=false
+  const t=item(kbId);if(t){kbSubj=t.subject;kbChap=chapterOfTopic(t);kbChapOpen.add(kbSubj+'::'+kbChap)}
+  render(5);return toast('Markdown 节点已保存并同步本地 .md')
+ }
+ if(a==='kbLinkToggle'){kbLinkForm=!kbLinkForm;return render(5)}
+ if(a==='kbLinkAdd'){
+  const toK=+$('#kbLinkTo')?.value,ev=$('#kbLinkEv')?.value?.trim()||''
+  if(!ev)return toast('请填写双链的题目依据')
+  await api('kb-links',{op:'add',fromK:kbId,toK,evidence:ev})
+  S=await api('state');kbLinkForm=false;render(5);return toast('已建立题目依据双链')
+ }
+ if(a.startsWith('kbLinkDel:')){
+  await api('kb-links',{op:'remove',id:+a.slice(10)})
+  S=await api('state');render(5);return toast('已移除该双链')
+ }
+ if(a.startsWith('eqbyid:')){
+  const qid=+a.slice(7)
+  const found=await api('questions',{onlyId:qid,limit:1})
+  if(!found?.length)return toast('未找到该题目')
+  eqOnly=found[0];eqTopicK=null;eqSubj=eqSrc=eqType='全部';eqQuery=''
+  quizTab=1;examBankItems=null;return render(2)
+ }
  if(a.startsWith('kbview:')||a.startsWith('kbsel')||a==='newCard')kbBrowse=false
- if(a.startsWith('kbview:')){kbView=a.slice(7);return render(5)}
+ if(a.startsWith('kbview:')){kbView=a.slice(7);kbMdEdit=false;kbLinkForm=false;return render(5)}
  if(a.startsWith('kbsel')){
-  kbView='card';kbId=i
-  const t=item(i);if(t){ensureKbFolders();kbOpen.add(t.archived?'已归档':t.subject)}
+  kbView='card';kbId=i;kbMdEdit=false;kbLinkForm=false
+  const t=item(i);if(t){kbVault=t.vault||vaultForSubject(t.subject);ensureKbFolders();kbSubj=t.subject;kbChap=chapterOfTopic(t);kbOpen.add(t.archived?'已归档':t.subject);kbChapOpen.add(t.subject+'::'+kbChap)}
   return render(5)
  }
  if(a.startsWith('qtab')){if(i===1){eqOnly=eqTopicK=null;eqSrc=eqSubj=eqType='全部';eqQuery='';examBankItems=null}quizTab=i;return render(2)}
@@ -539,6 +1097,32 @@ async function studioClick(a,i){
   window.openPiContext?.({id:'card:'+i,label:'抽背 · '+t.name,body:[t.subject,t.name,t.level,c?.body||t.answer,c?.trap,c?.recall||t.prompt].filter(Boolean).join('\n'),draft:'请围绕「'+t.name+'」'+(t.prompt?'（'+t.prompt+'）':'')+'先做 1 个不泄底的抽背提问，并准备在我回答后刻意帮我区分相邻易混淆概念。'})
   return
  }
+ if(a==='kbAiCompile'){
+  const vm=activeKbVaultMeta()
+  window.sendToHarness?.(`请加载 knowledge-curator 技能，先调用 analyze_uploaded_sources(vault="${vm.id}") 审阅我「${vm.name}」（${vm.subjects.join('、')}）已上传的全部资料，自主挑选最适合做大架构的主干教材，用 compile_kb_from_sources(mode="backbone") 搭好「章(大标题)→节(小标题 .md)」骨架，再把细分/速背资料用 mode="enrich" 增量融入已有架构，绝不覆盖我的手写口诀与复习记录。`)
+  return
+ }
+ if(a==='kbLocalCompile'){
+  const vm=activeKbVaultMeta()
+  toast('正在为「'+vm.name+'」按主干教材定骨架 + 细分增量融合…')
+  const r=await api('kb-compile',{op:'auto',vault:vm.id})
+  S=r.state;kbSourceAnalysis=null;kitCache=null
+  render(5)
+  toast(vm.name+'建库完成：新建骨架 '+r.totalCreated+' 节点 · 增量更新 '+r.totalUpdated+' 节点 · 局部扩充 '+r.totalExpanded+' 节点')
+  return
+ }
+ if(a.startsWith('kbCompileOne:')){
+  const f=S.files[Number(a.slice(13))]
+  if(!f)return
+  const vm=activeKbVaultMeta()
+  toast('正在按角色编译「'+f.name+'」到'+vm.name+'…')
+  const r=await api('kb-compile',{op:'auto',vault:vm.id,sourceName:f.name})
+  S=r.state;kbSourceAnalysis=null;kitCache=null
+  render(5)
+  if(r.message)return toast(r.message)
+  const item0=r.results?.[0]
+  return toast(item0?`「${f.name}」(${r.mode==='backbone'?'主干架构':'细分融入'})：新建 ${item0.createdCount} · 更新 ${item0.updatedCount} · 扩充 ${item0.expandedCount}`:'编译完成')
+ }
  if(a.startsWith('piFile')){
   const f=S.files[i]
   window.openPiContext?.({id:'file:'+f.name,label:f.name,body:'当前资料：'+f.name+'（共 '+f.n+' 个片段）。请先在上方展开检索并勾选需要对照的原文片段。',file:f.name})
@@ -552,11 +1136,11 @@ async function studioClick(a,i){
  }
  if(a==='replan')return arrange({minutes:+$('#budget').value,subject:$('#major').value,energy:$('#energy').selectedIndex,exam:$('#exam').value,weights:Object.fromEntries(S.desk.subjects.map((s,j)=>[s,+$('#weight'+j).value]))})
  if(a==='pauseDay'||a==='resumeDay')return arrange({...p,pause:a==='pauseDay'})
- if(a==='newCard'){draft={};kbView='new';return render(5)}
- if(a==='storeCard'){const r=await update({kind:'card',name:$('#cardName').value,subject:$('#discipline').value,level:$('#depth').value,prompt:$('#front').value,answer:$('#back').value,source:$('#origin').value});kbView='card';kbId=r.k;ensureKbFolders();kbOpen.add($('#discipline').value);return render(5)}
+ if(a==='newCard'){const vm=activeKbVaultMeta();draft={subject:kbSubj||vm.subjects[0]||S.desk.subjects[0],chapter:kbChap||''};kbView='new';return render(5)}
+ if(a==='storeCard'){const sub=$('#discipline').value,ch=$('#cardChapter')?.value?.trim()||'';const r=await update({kind:'card',name:$('#cardName').value,subject:sub,chapter:ch,level:$('#depth').value,prompt:$('#front').value,answer:$('#back').value,source:$('#origin').value});kbVault=vaultForSubject(sub);kbView='card';kbId=r.k;kbSubj=sub;kbChap=ch||'核心专题';ensureKbFolders();kbOpen.add(sub);kbChapOpen.add(sub+'::'+kbChap);return render(5)}
  if(a==='personalSave'){await update({kind:'personal',k:kbId,body:$('#personal').value});render(5);return toast('个人笔记已保存')}
  if(/^(archive|restore)\d/.test(a)){await update({kind:'mark',k:i,value:a.startsWith('archive')});return render(5)}
- if(/^read\d/.test(a)){kbView='card';kbId=i;const t=item(i);if(t){ensureKbFolders();kbOpen.add(t.archived?'已归档':t.subject)};return render(5)}
+ if(/^read\d/.test(a)){kbView='card';kbId=i;const t=item(i);if(t){kbVault=t.vault||vaultForSubject(t.subject);ensureKbFolders();kbOpen.add(t.archived?'已归档':t.subject)};return render(5)}
  if(/^(train|teach|deep)\d/.test(a)){begin(i,a.startsWith('deep')?3:2);return}
  if(/^redo\d/.test(a)){const r=S.desk.history.find(x=>x.id===i);begin(r.k,3);requestText='围绕原错因换一个场景再考我。'+(r.detail.cause||'');return}
  if(a==='multi'){evidence=await api('lookup',{query:$('#lookup').value});$('#evidence').innerHTML=showEvidence()||box('没有匹配的材料');return}
@@ -591,10 +1175,10 @@ async function studioClick(a,i){
  return atlasClick(a,i)
 }
 
-// ---------- 专题 (3D 脑模型 + 混合设计图解 + 专题对照 + 统计计算) ----------
+// ---------- 动态科目专题页（先建课程基础认知 + 埋好可选预设由用户决定是否建设） ----------
 const regions=Object.fromEntries(BRAIN_STRUCTURES.map(s=>[s.id,[s.name,s.func,s.caseText,s.location,s.examTip]]))
 const brainById=id=>BRAIN_STRUCTURES.find(s=>s.id===id)||BRAIN_STRUCTURES[0]
-let section=0,inside=false,region=0,axis=0
+let activeSubjectPage='major',subjectSubTab='overview',section=0,inside=false,region=0,axis=0
 let brainPreset='left',brainOpacity=100,brainSplit=0,brainCutLeft=false,brainLabels=true,brainQuiz=null
 const brainGroups=[['皮层与语言',['cortex','language']],['深层与边缘',['deep']],['小脑与脑干',['hindbrain']]]
 const comparisons=[
@@ -604,10 +1188,132 @@ const comparisons=[
  ['提取练习 · 跨科设计',['普心','把记忆提取与再次阅读区分开'],['实验','随机分组，设置等时长学习与前后测'],['统计','比较两组的前后变化差异'],['测量','检查两次测验难度与分数解释的可比性'],[3,1,2,14,15]],
  ['实验范式 · 操作与结论',['误导信息','操纵事后问题措辞，比较后续记忆报告'],['守恒任务','改变外观，询问数量是否改变及理由'],['操作性条件作用','记录行为后果与后续行为出现频率'],['顺序平衡','让不同被试经历不同的条件次序以分散顺序影响'],[4,5,7,12]]
 ]
+
+function subjectTopicsFor(page){
+ const subjs=new Set(page?.subjects||[])
+ return (S?.desk?.list||[]).filter(t=>!t.archived&&!t.demoOnly&&subjs.has(t.subject))
+}
+function briefFor(pageId){
+ return (S?.courseBriefs||{})[pageId]||{pageId,courseTitle:'',summary:'',examFormat:'',questionTypes:[],textbooks:[],pastPaperNotes:'',prepAdvice:'',suggestedModules:[],enabledModules:[],customItems:[],sources:[],updatedAt:''}
+}
+function presetsFor(page){
+ const all=(S?.modulePresets||{})[page.id]||[]
+ const inter=page.interactive||[]
+ return all.filter(m=>!m.interactive||inter.includes(m.interactive))
+}
+function renderCourseBriefCard(page,brief){
+ const hasBrief=!!(brief.updatedAt&&(brief.examFormat||brief.textbooks?.length||brief.questionTypes?.length))
+ if(!hasBrief){
+  return panel(
+   '<div class="row"><div><h3 style="margin:0">课程档案</h3><small class="muted">尚未同步试卷结构与参考教材</small></div>'+
+    btn('联网同步','subResearch:'+page.id,'primary')+
+   '</div>'
+  )
+ }
+ return panel(
+  '<div class="row"><div><h3 style="margin:0">'+esc(brief.courseTitle||page.subtitle||page.title)+'</h3><small class="muted">更新于 '+esc(brief.updatedAt)+'</small></div>'+
+   btn('刷新','subResearch:'+page.id,'on')+
+  '</div>'+
+  (brief.examFormat?'<div class="sp-format-pill" style="margin-top:10px"><b>试卷形式：</b>'+esc(brief.examFormat)+'</div>':'')+
+  (brief.questionTypes?.length?'<div class="sp-brief-sec"><h4>题型与分值</h4><div class="sp-qt-grid">'+brief.questionTypes.map(q=>'<div class="sp-qt-item"><b>'+esc(q.type)+'</b>'+(q.score||q.count?'<span class="mem-badge reason">'+esc([q.count,q.score].filter(Boolean).join(' · '))+'</span>':'')+(q.note?'<small>'+esc(q.note)+'</small>':'')+'</div>').join('')+'</div></div>':'')+
+  (brief.textbooks?.length?'<div class="sp-brief-sec"><h4>主流教材</h4><div class="sp-tb-list">'+brief.textbooks.map(t=>'<div class="sp-tb-row"><span class="mem-badge subj">'+esc(t.role||'参考')+'</span><b>'+esc(t.name)+'</b>'+(t.note?'<small>'+esc(t.note)+'</small>':'')+'</div>').join('')+'</div></div>':'')+
+  (brief.sources?.length?'<div class="sp-sources"><small>来源：</small>'+brief.sources.map((s,i)=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(s.url)+'">['+(i+1)+'] '+esc(s.title)+' ↗</a>').join(' · ')+'</div>':'')
+ )
+}
+function renderEnabledModuleBody(page,brief,modId){
+ const pm=presetsFor(page).find(x=>x.id===modId)
+ const topBar='<div class="sp-mod-bar"><small>'+esc(pm?.name||modId)+'</small>'+btn('收起',`subModToggle:${page.id}:${modId}:0`,'link')+'</div>'
+ if(modId==='brain3d')return topBar+brain()
+ if(modId==='mixed_design'){
+  const pTabs=[['2×2 混合设计',3],['心理学家',1],['实验范式',2],['跨科对照',4]]
+  if(![1,2,3,4].includes(section))section=3
+  return topBar+'<div class="sp-subpills">'+pTabs.map(([l,idx])=>btn(l,'section'+idx,section===idx?'on':'')).join('')+'</div>'+({1:focusSpecial,2:focusSpecial,3:learn,4:compare})[section]()
+ }
+ if(modId==='stats_calc')return topBar+mathPage()
+ if(modId==='confusables'){
+  const packs=(S.examProfile?.mountedPackDetails||[]).filter(p=>page.courseIds.includes(p.id)||p.category!=='公共课')
+  const items=[...(brief.customItems||[]).map(x=>[x.title,x.detail]),...packs.flatMap(p=>p.confusables||[])]
+  return topBar+panel('<div class="row"><h3>易混对照</h3>'+btn('AI 补充','subAskMod:'+page.id+':confusables','on')+'</div>'+
+   (items.length?'<div class="sp-conf-list">'+items.map(([a,b])=>'<div class="sp-conf-item"><b>'+esc(a)+'</b><p>'+esc(b)+'</p></div>').join('')+'</div>':'<p class="muted">暂无条目。</p>'))
+ }
+ if(modId==='rubrics'){
+  const packs=(S.examProfile?.mountedPackDetails||[]).filter(p=>page.courseIds.includes(p.id)||p.category!=='公共课')
+  const rubrics=packs.flatMap(p=>Object.entries(p.rubrics||{}).map(([k,v])=>({name:k,full:v.full,brief:v.brief})))
+  return topBar+panel('<div class="row"><h3>评分标准</h3>'+btn('AI 核实','subAskMod:'+page.id+':rubrics','on')+'</div>'+
+   (rubrics.length?'<div class="sp-rub-grid">'+rubrics.map(r=>'<div class="sp-rub-card"><div class="row"><b>'+esc(r.name)+'</b><span class="mem-badge reason">'+r.full+' 分</span></div><p>'+esc(r.brief)+'</p></div>').join('')+'</div>':'<p class="muted">暂无条目。</p>'))
+ }
+ if(modId==='sentence_lab'){
+  return topBar+panel('<h3>长难句拆解</h3><textarea id="modTextInput" class="sp-textarea" placeholder="粘贴长难句…"></textarea><div class="ui-actions">'+btn('拆解','subRunText:sentence_lab','primary')+'</div>')
+ }
+ if(modId==='writing_clinic'){
+  return topBar+panel('<h3>写作与翻译</h3><textarea id="modTextInput" class="sp-textarea" placeholder="粘贴题目与草稿…"></textarea><div class="ui-actions">'+btn('批改','subRunText:writing_clinic','primary')+'</div>')
+ }
+ if(modId==='analysis_pad'){
+  return topBar+panel('<h3>分析题练笔</h3><textarea id="modTextInput" class="sp-textarea" placeholder="粘贴材料与作答…"></textarea><div class="ui-actions">'+btn('阅卷','subRunText:analysis_pad','primary')+'</div>')
+ }
+ const prompts={
+  reading_notes:['阅读复盘'],
+  timeline:['史纲脉络'],
+  current_affairs:['时政热点']
+ }
+ const [titleTxt]=prompts[modId]||[pm?.name||modId]
+ return topBar+panel('<div class="row"><h3 style="margin:0">'+esc(titleTxt)+'</h3>'+btn('AI 整理','subAskMod:'+page.id+':'+modId,'primary')+'</div>')
+}
+function subjectNodesSection(page){
+ const list=subjectTopicsFor(page)
+ const firstSub=page.subjects?.[0]||S.desk.subjects[0]||'专业课一'
+ const subjBars=(page.subjects||[]).length>1
+  ? '<div class="subj-bars" style="margin-bottom:12px">'+(page.subjects||[]).map(sub=>{
+     const grp=list.filter(t=>t.subject===sub)
+     const passed=grp.filter(t=>t.status==='已通关').length
+     const pct=grp.length?Math.round((passed*100)/grp.length):0
+     return '<button type="button" class="sp-subj-row" data-do="subOpenKb:'+esc(sub)+'"><span class="subj-name">'+esc(sub)+'</span><div class="subj-track"><i style="width:'+pct+'%"></i></div><small>'+passed+'/'+grp.length+' →</small></button>'
+    }).join('')+'</div>'
+  : ''
+ return panel(
+  '<div class="row"><h3>知识节点 <small>('+list.length+')</small></h3>'+
+   '<div class="row" style="gap:6px">'+btn('+ 节点','subNewNode:'+firstSub,'on')+btn('导入教材','kbview:files','')+'</div></div>'+
+  subjBars+
+  (list.length
+   ? '<div class="sp-node-grid">'+list.slice(0,18).map(t=>'<button type="button" class="sp-node-chip" data-do="read'+t.k+'"><b>'+esc(t.name)+'</b><small>'+esc(t.subject)+(t.chapter?' · '+esc(t.chapter):'')+'</small></button>').join('')+'</div>'
+   : '<p class="muted" style="margin-top:6px">暂无节点。</p>')
+ )
+}
 function atlas(){
- return '<div class="page-head"><div><h1>互动专题</h1><p>从脑区、人物和实验三个角度复习。</p></div></div>'+
-  '<div class="tabs">'+['3D 脑模型','心理学家','实验范式'].map((s,i)=>btn(s,'section'+i,section===i?'on':'')).join('')+'</div>'+
-  [brain,focusSpecial,focusSpecial,learn,compare,mathPage][section]()
+ const pages=S?.examProfile?.subjectPages||[]
+ if(!pages.length){
+  return panel('<div class="row"><h3 style="margin:0">尚未确认考研科目</h3>'+btn('确认科目','path:exam','primary')+'</div>')
+ }
+ const page=pages.find(p=>p.id===activeSubjectPage)||pages[0]
+ activeSubjectPage=page.id
+ const brief=briefFor(page.id)
+ const presets=presetsFor(page)
+ const enabledList=(brief.enabledModules||[]).filter(id=>presets.some(p=>p.id===id))
+ // Allow transient direct open of brain3d via /brain or open_brain_3d tool without cluttering default tabs
+ const tabIds=['overview',...enabledList]
+ if(subjectSubTab!=='overview'&&!tabIds.includes(subjectSubTab)&&!(subjectSubTab==='brain3d'&&page.id==='major'))subjectSubTab='overview'
+
+ const list=subjectTopicsFor(page)
+ const passed=list.filter(t=>t.status==='已通关').length
+ const due=list.filter(t=>t.count&&t.due<=S.today).length
+ const firstSub=page.subjects?.[0]||''
+
+ const header='<div class="sp-head">'+
+  '<div class="sp-head-top">'+
+   '<div><span class="sp-kicker">'+esc(page.title)+'</span><h2>'+esc(page.subtitle||page.title)+'</h2></div>'+
+   '<div class="sp-head-ops">'+btn('AI 出题','subAig:'+page.id,'on')+(firstSub?btn('知识库','subOpenKb:'+firstSub,''):'')+btn('改科目','path:exam','link')+'</div>'+
+  '</div>'+
+  '<div class="sp-kpis"><span><b>'+list.length+'</b> 节点</span><span><b>'+passed+'</b> 通关</span><span><b>'+due+'</b> 待复</span><span>'+esc((page.subjects||[]).join(' · '))+'</span></div>'+
+ '</div>'+
+ (tabIds.length>1?'<div class="seg-bar">'+tabIds.map(id=>{
+  const lbl=id==='overview'?'总览':(presets.find(p=>p.id===id)?.name||id)
+  return btn(lbl,'subtab:'+id,subjectSubTab===id?'on':'')
+ }).join('')+'</div>':'')
+
+ if(subjectSubTab!=='overview'){
+  return header+renderEnabledModuleBody(page,brief,subjectSubTab)
+ }
+ return header+renderCourseBriefCard(page,brief)+subjectNodesSection(page)
 }
 function brainToolbarHtml(){
  const presets=[['left','左外侧'],['right','右外侧'],['sagittal','矢状切面'],['xray','透视深层'],['top','顶部俯视']]
@@ -668,6 +1374,7 @@ function refreshBrainUI(focus=false){
   quizWrongId:brainQuiz&&brainQuiz.pickedId>=0&&!brainQuiz.ok?brainQuiz.pickedId:-1,
   focus
  })
+ window.renderHarnessWelcome?.()
 }
 function nextBrainQuiz(){
  const asked=brainQuiz?.asked||[]
@@ -728,6 +1435,45 @@ function mathPage(){
 }
 const fields=i=>calcs[i].slice(2).map((x,j)=>i===3&&j===2?'':'<label>'+x+'<input type="number" step="any" id="num'+j+'"></label>').join('')
 async function atlasClick(a,i){
+ if(a.startsWith('subtab:')){subjectSubTab=a.slice(7);if(subjectSubTab==='brain3d')section=0;if(subjectSubTab==='mixed_design'&&![1,2,3,4].includes(section))section=3;return render(10)}
+ if(a.startsWith('subAig:')){const pid=a.slice(7);if(typeof selectAigTrack==='function')selectAigTrack(pid);quizTab=6;return render(2)}
+ if(a.startsWith('subOpenKb:')){const sub=a.slice(10);kbVault=vaultForSubject(sub);kbSubj=sub;kbChap='';kbOpen=null;kbView='mindmap';ensureKbFolders();kbOpen.add(kbSubj);return render(5)}
+ if(a.startsWith('subNewNode:')){const sub=a.slice(11);kbVault=vaultForSubject(sub);kbSubj=sub;kbOpen=null;draft={subject:sub,chapter:''};kbView='new';return render(5)}
+ if(a.startsWith('subModToggle:')){
+  const [,pid,mid,en]=a.split(':')
+  const enable=en==='1'
+  const res=await api('course-briefs',{op:'toggleModule',pageId:pid,moduleId:mid,enable})
+  S=res.state;kitCache=null
+  subjectSubTab=enable?mid:'overview'
+  if(enable&&mid==='brain3d')section=0
+  if(enable&&mid==='mixed_design')section=3
+  render(10)
+  return toast(enable?'已开启该可选模块':'已收起该模块')
+ }
+ if(a.startsWith('subResearch:')){
+  const pid=a.slice(12)
+  const sp=(S?.examProfile?.subjectPages||[]).find(p=>p.id===pid)
+  const cname=sp?.subtitle||sp?.title||pid
+  return window.sendToHarness?.(`请使用常开联网工具 web_search 调研我的「${cname}」（pageId="${pid}"）：了解当下主流教材/教培资料、历年真题特点、试卷考试形式、题型与分值分布，然后调用 save_course_brief(pageId="${pid}", ...) 写入本页课程基础认知档案（不要写进我的个人记忆），并可通过 suggestedModules 给出适合开启的预设模块建议，由我自己决定是否开启。`)
+ }
+ if(a.startsWith('subAskMod:')){
+  const [,pid,mid]=a.split(':')
+  const sp=(S?.examProfile?.subjectPages||[]).find(p=>p.id===pid)
+  const pm=presetsFor(sp||{id:pid}).find(x=>x.id===mid)
+  return window.sendToHarness?.(`请结合我的「${sp?.subtitle||pid}」课程基础认知与本地资料（必要时先 web_search 核实），帮我围绕「${pm?.name||mid}」整理核心要点或给我一条可落地的练习建议。`)
+ }
+ if(a.startsWith('subRunText:')){
+  const mid=a.slice(11)
+  const txt=$('#modTextInput')?.value.trim()||''
+  if(!txt)return toast('请先在输入框中粘贴内容')
+  const sp=(S?.examProfile?.subjectPages||[]).find(p=>p.id===activeSubjectPage)
+  const map={
+   sentence_lab:`请拆解下面这句「${sp?.subtitle||'考研外语'}」长难句：划出主干、标注从句与非谓语、点出熟词僻义并给精准译文：\n\n${txt}`,
+   writing_clinic:`请加载 exam-grader 技能，按「${sp?.subtitle||'考研外语'}」阅卷标准点评下面这份作文/译文，标出语法硬伤并给 2 句升格表达：\n\n${txt}`,
+   analysis_pad:`请加载 exam-grader 技能，按考研政治分析题采分点核验下面这份作答（原理定位、材料映射与遗漏要点）：\n\n${txt}`
+  }
+  return window.sendToHarness?.(map[mid]||txt)
+ }
  if(a.startsWith('section')){section=i;render(10)}
  if(a.startsWith('bpreset:')){brainPreset=a.slice(8);setBrain3DPreset(brainPreset);return}
  if(a==='blabels'){brainLabels=!brainLabels;setBrain3DState({showLabels:brainLabels});return refreshBrainUI(false)}

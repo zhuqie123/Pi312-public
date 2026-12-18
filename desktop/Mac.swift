@@ -8,15 +8,15 @@ final class StudyApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigatio
     func applicationDidFinishLaunching(_ notification:Notification) {
         let menu = NSMenu()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle:"退出知返",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
-        menu.addItem(withTitle:"知返",action:nil,keyEquivalent:"").submenu = appMenu
+        appMenu.addItem(withTitle:"退出研pi",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        menu.addItem(withTitle:"研pi",action:nil,keyEquivalent:"").submenu = appMenu
         let edit = NSMenu()
         for (name,sel,key) in [("撤销","undo:","z"),("剪切","cut:","x"),("复制","copy:","c"),("粘贴","paste:","v"),("全选","selectAll:","a")] {
             edit.addItem(withTitle:name,action:NSSelectorFromString(sel),keyEquivalent:key)
         }
         menu.addItem(withTitle:"编辑",action:nil,keyEquivalent:"").submenu = edit
         NSApp.mainMenu = menu
-        window.title = "知返 · Pi312"
+        window.title = "研pi · 考研通用 Agent"
         window.minSize = NSSize(width:840,height:560)
         window.isReleasedWhenClosed = false
         window.contentView = web

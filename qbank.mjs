@@ -41,7 +41,7 @@ export function matchTopicsForText(text,subject,topics,limit=3,primaryText=''){
  return scored.slice(0,limit).map(x=>x.k)
 }
 
-export function qbank({db,all}){
+export function qbank({db,all,run,date}){
  db.exec(`CREATE TABLE IF NOT EXISTS exam_questions(
   id INTEGER PRIMARY KEY,
   source TEXT NOT NULL,
@@ -56,7 +56,16 @@ export function qbank({db,all}){
   kb_ks TEXT NOT NULL
  );
  CREATE INDEX IF NOT EXISTS eq_subj ON exam_questions(subject,qtype);
- CREATE INDEX IF NOT EXISTS eq_src ON exam_questions(source,qnum)`)
+ CREATE INDEX IF NOT EXISTS eq_src ON exam_questions(source,qnum);
+ CREATE TABLE IF NOT EXISTS kb_links(
+  id INTEGER PRIMARY KEY,
+  a_k INTEGER NOT NULL,
+  b_k INTEGER NOT NULL,
+  question_id INTEGER,
+  evidence TEXT NOT NULL,
+  created_at TEXT NOT NULL
+ );
+ CREATE INDEX IF NOT EXISTS kbl_pair ON kb_links(a_k,b_k)`)
 
  const unpack=r=>({
   id:r.id,source:r.source,qnum:r.qnum,qtype:r.qtype,subject:r.subject,
@@ -80,8 +89,107 @@ export function qbank({db,all}){
   return {mcqForCard:map,cardsForMcq:reverseMap}
  }
 
+ function buildKnowledgeGraph(topics,examRows){
+  const byId=new Map(topics.filter(t=>!t.archived).map(t=>[t.k,t]))
+  const edges=new Map() // "minK:maxK" -> { a, b, questions: Map<id,qBrief>, manual: [] }
+  const ensure=(k1,k2)=>{
+   const a=Math.min(k1,k2),b=Math.max(k1,k2),key=a+':'+b
+   if(!edges.has(key))edges.set(key,{a,b,questions:new Map(),manual:[]})
+   return edges.get(key)
+  }
+
+  // 1. Automatic Question-Backed Backlinks: concepts co-occurring in the same 312 exam question (stem + options + explanation)
+  for(const r of examRows){
+   let ks=JSON.parse(r.kb_ks||'[]').filter(k=>byId.has(k))
+   if(ks.length<2){
+    const optText=JSON.parse(r.options||'[]').join(' ')
+    const extra=matchTopicsForText(r.stem+' '+optText+' '+(r.explanation||'').slice(0,500),r.subject,topics,3,r.stem)
+    ks=[...new Set([...ks,...extra])].filter(k=>byId.has(k)).slice(0,4)
+   }
+   if(ks.length>=2){
+    const qBrief={id:r.id,source:r.source,qnum:r.qnum,qtype:r.qtype,stem:String(r.stem||'').slice(0,96)}
+    for(let i=0;i<ks.length;i++){
+     for(let j=i+1;j<ks.length;j++){
+      ensure(ks[i],ks[j]).questions.set(r.id,qBrief)
+     }
+    }
+   }
+  }
+
+  // 2. Explicit Question-Backed / Manual Links saved in kb_links
+  const manualRows=all('select * from kb_links order by id desc')
+  const qById=new Map(examRows.map(r=>[r.id,r]))
+  for(const ml of manualRows){
+   if(!byId.has(ml.a_k)||!byId.has(ml.b_k)||ml.a_k===ml.b_k)continue
+   const e=ensure(ml.a_k,ml.b_k)
+   e.manual.push({id:ml.id,questionId:ml.question_id??null,evidence:ml.evidence,createdAt:ml.created_at})
+   if(ml.question_id&&qById.has(ml.question_id)){
+    const qr=qById.get(ml.question_id)
+    e.questions.set(qr.id,{id:qr.id,source:qr.source,qnum:qr.qnum,qtype:qr.qtype,stem:String(qr.stem||'').slice(0,96)})
+   }
+  }
+
+  // 3. Built-in concept-to-card overlap via builtInLinks (uses built-in interactive question as evidence)
+  const {cardsForMcq}=builtInLinks(topics)
+  for(const [bkStr,cks] of Object.entries(cardsForMcq)){
+   const bk=+bkStr
+   if(!byId.has(bk))continue
+   for(const ck of cks){
+    if(byId.has(ck)&&ck!==bk){
+     const e=ensure(bk,ck)
+     if(!e.questions.size&&!e.manual.length){
+      e.manual.push({id:0,questionId:null,evidence:'内置精练题同考点迁移关联（'+byId.get(bk).name+'）',createdAt:''})
+     }
+    }
+   }
+  }
+
+  // Build adjacency index per node k
+  const linksByK={}
+  for(const e of edges.values()){
+   const qs=[...e.questions.values()].slice(0,4)
+   const kind=qs.length?'question':'manual'
+   const evidence=e.manual[0]?.evidence||(qs.length?('共现于 '+qs.length+' 道考题（'+qs[0].source+' #'+qs[0].qnum+'）'):'')
+   const weight=qs.length*3+e.manual.length*2
+   const push=(fromK,toK)=>{
+    const t=byId.get(toK)
+    ;(linksByK[fromK]??=[]).push({
+     toK,name:t.name,subject:t.subject,kind,evidence,weight,
+     questions:qs,manualIds:e.manual.map(x=>x.id).filter(Boolean)
+    })
+   }
+   push(e.a,e.b)
+   push(e.b,e.a)
+  }
+  for(const k of Object.keys(linksByK)){
+   linksByK[k].sort((x,y)=>y.weight-x.weight||x.toK-y.toK)
+   linksByK[k]=linksByK[k].slice(0,12)
+  }
+  return {linksByK,totalEdges:edges.size}
+ }
+
+ function handleLink(p,topics){
+  if(!run)throw Error('当前不支持写入双链')
+  if(p.op==='add'){
+   const a=+p.fromK,b=+p.toK
+   if(!Number.isInteger(a)||!Number.isInteger(b)||a===b)throw Error('请选择两个不同的知识点')
+   if(!topics.some(t=>t.k===a)||!topics.some(t=>t.k===b))throw Error('未找到对应的知识点')
+   const qid=p.questionId?Number(p.questionId):null
+   const ev=String(p.evidence||'').trim().slice(0,220)
+   if(!qid&&!ev)throw Error('请填写双链的题目依据（如真题年份题号、易混选项对比说明）')
+   const low=Math.min(a,b),high=Math.max(a,b)
+   const id=Number(run('insert into kb_links(a_k,b_k,question_id,evidence,created_at) values(?,?,?,?,?)',low,high,qid,ev||(qid?'关联题库 #'+qid:''),date?date():new Date().toISOString().slice(0,10)).lastInsertRowid)
+   return {id,fromK:low,toK:high,questionId:qid,evidence:ev}
+  }
+  if(p.op==='remove'){
+   run('delete from kb_links where id=?',Number(p.id))
+   return {deleted:Number(p.id)}
+  }
+  throw Error('未知双链操作')
+ }
+
  function summary(topics){
-  const rows=all('select id,source,qtype,subject,kb_ks from exam_questions')
+  const rows=all('select id,source,qnum,qtype,subject,stem,options,explanation,kb_ks from exam_questions')
   const byK={},bySource={},bySubject={}
   for(const r of rows){
    bySource[r.source]=(bySource[r.source]||0)+1
@@ -89,13 +197,16 @@ export function qbank({db,all}){
    for(const k of JSON.parse(r.kb_ks||'[]'))byK[k]=(byK[k]||0)+1
   }
   const {mcqForCard,cardsForMcq}=builtInLinks(topics)
+  const graph=buildKnowledgeGraph(topics,rows)
   return {
    total:rows.length,
    sources:Object.entries(bySource).map(([name,count])=>({name,count})),
    subjects:bySubject,
    byK,
    mcqForCard,
-   cardsForMcq
+   cardsForMcq,
+   linksByK:graph.linksByK,
+   totalLinks:graph.totalEdges
   }
  }
 
@@ -132,13 +243,14 @@ export function qbank({db,all}){
   return rows.slice(0,limit)
  }
 
- return {summary,query,builtInLinks}
+ return {summary,query,builtInLinks,handleLink}
 }
 
-// Plain text rows copied from a spreadsheet, one year per import.
-export function importPaper({year,rows},desk,db,all,run){
- if(!/^20\d{2}$/.test(year)||+year>new Date().getFullYear()+1)throw Error('请填写四位年份')
- const source=year+'年312真题'
+// Plain text rows copied from a spreadsheet, one year/paper per import.
+export function importPaper({year,sourceName='',rows},desk,db,all,run){
+ const cleanSrc=String(sourceName||'').trim().slice(0,48)
+ if(!cleanSrc&&(!/^20\d{2}$/.test(year)||+year>new Date().getFullYear()+1))throw Error('请填写四位年份或试卷名称')
+ const source=cleanSrc||(year+(desk.examProfile?.preset==='312-psych'?'年312真题':'年考研真题'))
  const lines=String(rows||'').trimEnd().split(/\r?\n/).filter(x=>x.trim())
  if(!lines.length||lines.length>100)throw Error('每次请粘贴 1 到 100 道题')
  db.exec('BEGIN IMMEDIATE')
@@ -146,7 +258,7 @@ export function importPaper({year,rows},desk,db,all,run){
   for(const [i,line] of lines.entries()){
    const [num,subject,type,stem,a,b,c,d,key='',why='',...extra]=line.split('\t').map(x=>x.trim())
    const bad=()=>{throw Error('第 '+(i+1)+' 行格式有误，请检查学科、题型及各列')}
-   if(!/^[1-9]\d{0,2}$/.test(num)||!desk.subjects.includes(subject)||!['单选','多选','简答','综合'].includes(type)||!stem||extra.length||line.length>12000)bad()
+   if(!/^[1-9]\d{0,2}$/.test(num)||!subject||subject.length>24||!['单选','多选','简答','综合','计算','论述','辨析','案例','作文'].includes(type)||!stem||extra.length||line.length>12000)bad()
    const obj=['单选','多选'].includes(type)
    const options=obj?[a,b,c,d]:[]
    const answer=key.toUpperCase()

@@ -1,47 +1,166 @@
-let drillForm={k:null,text:'',quote:''},preview=null,drill=null,verdict=null,drillBusy=false,drillMessage=''
-function practiceHub(){
- if(quizTab===4)return title('今天想怎么练？','先选范围，再开始作答。交卷后可在学习日历查看记录。')+
- '<div class="study-choices">'+[['历年真题','按年份、学科和题型筛选','qtab5'],['AI 模拟题','选考点、写要求，或引用对话','qtab6']].map(([name,desc,a])=>'<button data-do="'+a+'"><b>'+name+'　→</b><small>'+desc+'</small></button>').join('')+'</div>'+
- row(btn('错题本','qtab3','link')+btn('抽背与批改','qtab2','link'))+
- '<details class="panel"><summary>其他练习</summary>'+btn('内置精练','qtab0','link')+btn('全部本机试卷','qtab1','link')+'</details>'
- if(quizTab===5){
-  const years=S.learning.sources.filter(x=>/真题/.test(x))
-  return panel(years.length?
-  '<label>试卷<select id="realYear">'+opts(years,years[0])+'</select></label><label>学科<select id="realSubject">'+opts(['全部',...S.desk.subjects],'全部')+'</select></label><label>题型<select id="realType">'+opts(['全部','单选','多选','简答','综合'],'全部')+'</select></label><input id="realText" placeholder="题干关键词（可选）">'+btn('开始练习','dr:start','primary'):
-  '<p>尚未导入结构化真题。请按随附说明导入自备题本。普通 PDF 上传仅供检索。</p>'+btn('先练内置题','qtab0','link'))+
-  '<details class="panel"><summary>从表格粘贴自备真题</summary><p>复制表格数据行，不含表头。每行按以下顺序排列，空列保留。只导入你有权使用的材料。</p>'+
-  box('题号　学科　题型　题干　A　B　C　D　答案　解析')+
-  '<small>题型填单选、多选、简答或综合。主观题的 A 到 D 列留空。学科使用 '+esc(S.desk.subjects.join('、'))+'</small><input id="paperYear" placeholder="年份，如 2025"><textarea id="paperRows" placeholder="从 Excel 或 Numbers 复制，列之间为制表符"></textarea>'+btn('导入本机题库','dr:import','on')+'</details>'
+let drillForm={track:'major',subTrack:'general',style:'inference',multi:false,useWeb:false,k:null,text:'',quote:''},preview=null,drill=null,verdict=null,drillBusy=false,drillMessage='',multiPicks=new Set()
+
+const AIG_UI_META={
+ major:{
+  name:'专业课',
+  topicPh:'考查范围或知识点，如：守恒实验、死锁条件…',
+  quotePh:'可选：粘贴教材段落或引用上方对话'
+ },
+ foreign:{
+  name:'英语',
+  topicPh:'主题关键词，如：AI 版权、远程办公、隐私监管…',
+  quotePh:'可选：粘贴外刊段落，或勾选「联网找素材」',
+  subs:[['en1','英语一'],['en2','英语二']],
+  styles:[['inference','推理引申'],['attitude','作者态度'],['example','例证作用'],['meaning','词义句意'],['main','主旨观点']]
+ },
+ politics:{
+  name:'政治',
+  topicPh:'主题关键词，如：新质生产力、绿色转型、法治案例…',
+  quotePh:'可选：粘贴时政/文献片段，或勾选「联网找素材」',
+  subs:[['mayuan','马原'],['xinsixiang','毛中特 / 习思想'],['shigang','史纲'],['sifa','思法']]
  }
- if(quizTab===6)return drillPanel()
- return (quizTab===3?drillQueue():'')+[quizPanel,examBankPanel,studioPanel,wrongBookPanel][quizTab]()
+}
+
+function defaultForeignSub(){
+ return S?.examProfile?.examSlots?.foreign?.mode==='en2'?'en2':'en1'
+}
+function availableAigTracks(){
+ const pages=S?.examProfile?.subjectPages||[]
+ if(!pages.length)return ['major','foreign','politics']
+ const out=['major']
+ if(pages.some(p=>p.id==='foreign'))out.push('foreign')
+ if(pages.some(p=>p.id==='politics'))out.push('politics')
+ return out
+}
+function selectAigTrack(tr){
+ const allowed=availableAigTracks()
+ const next=allowed.includes(tr)?tr:allowed[0]
+ delete drillForm.mistakeId
+ drillForm.track=next
+ drillForm.subTrack=next==='foreign'?defaultForeignSub():next==='politics'?'mayuan':'general'
+ if(next!=='politics')drillForm.multi=false
+ if(next==='major')drillForm.useWeb=false
+ else if(!drillForm.quote&&!drillForm.k)drillForm.useWeb=true
+ preview=null;drill=null;verdict=null;multiPicks.clear();drillMessage=''
+}
+window.selectAigTrack=selectAigTrack
+
+function practiceHub(){
+ if(quizTab===4||quizTab===5)quizTab=S.qbank?.total?1:0
+ const retryCnt=wrong().length+(S.learning?.retries?.length||0)+(S.learning?.drills?.length||0)
+ const isPractice=quizTab===0||quizTab===1
+ const nav='<div class="seg-bar">'+
+  btn('刷题','qtab'+(S.qbank?.total&&quizTab!==0?1:0),isPractice?'on':'')+
+  btn('AI 模拟','qtab6',quizTab===6?'on':'')+
+  btn('阅卷','qtab2',quizTab===2?'on':'')+
+  btn('错题'+(retryCnt?' <small class="is-alert">'+retryCnt+'</small>':''),'qtab3',quizTab===3?'on':'')+
+ '</div>'
+ if(quizTab===6)return nav+drillPanel()
+ if(isPractice){
+  const eqTotal=S.qbank?.total||0
+  const sourceBar='<div class="source-strip">'+
+   btn('内置题 ('+S.bank.reduce((a,b)=>a+b.length,0)+')','qtab0',quizTab===0?'on':'')+
+   btn('真题库'+(eqTotal?' ('+eqTotal+')':''),'qtab1',quizTab===1?'on':'')+
+  '</div>'
+  const importDrawer=quizTab===1?'<details class="panel" style="margin-top:0;margin-bottom:14px"><summary>+ 导入真题（表格粘贴）</summary>'+
+   '<small>10 列制表符：题号 / 学科 / 题型 / 题干 / A / B / C / D / 答案 / 解析</small><input id="paperYear" placeholder="年份或卷名，如 2025"><textarea id="paperRows" placeholder="粘贴表格行…"></textarea><div class="ui-actions">'+btn('导入','dr:import','primary')+'</div></details>':''
+  return nav+sourceBar+importDrawer+(quizTab===0?quizPanel():examBankPanel())
+ }
+ return nav+(quizTab===3?drillQueue():'')+[quizPanel,examBankPanel,studioPanel,wrongBookPanel][quizTab]()
 }
 function drillQueue(){
  if(!S.learning.drills.length)return ''
- return panel('<h3>AI 模拟题复测</h3>'+S.learning.drills.map(r=>row('<span>'+esc(r.scope)+' · '+r.due+'</span>'+btn('重做','dr:retry:'+r.id,'on'))).join(''))
+ return panel('<h3>模拟题复测</h3>'+S.learning.drills.map(r=>row('<span>'+esc(r.scope)+' · '+r.due+'</span>'+btn('重做','dr:retry:'+r.id,'on'))).join(''))
+}
+function formatDrillBodyHtml(body){
+ const m=String(body||'').match(/^【阅读材料】\n([\s\S]*?)\n\n([\s\S]*)$/)
+ if(!m)return box(body)
+ return '<div class="aig-passage"><div class="aig-passage-hd">材料</div><div class="aig-passage-txt">'+esc(m[1]).replace(/\n/g,'<br>')+'</div></div>'+box(m[2])
 }
 function drillPanel(){
- if(drill)return title(verdict?esc(drill.scope):'请选择一项','')+panel(box(drill.body)+
- (verdict?box('你选了 '+verdict.pick+' · '+(verdict.correct?(verdict.assisted?'提示后答对':'答对'):'再想一想')+'\n'+verdict.solution+(verdict.due?'\n复测日期 '+verdict.due:''))+btn('同范围再出一道','dr:again','on'):
- row(['A','B','C','D'].map(x=>btn('提交 '+x,'dr:pick:'+x,'on')).join('')+btn('问 Pi 要提示','askHint','link')))+
- (verdict?'<p><small>依据 '+esc(drill.refs)+' · 模型复核，需对照原文。</small></p>':'')+btn('调整范围','dr:reset','link')+boxStatus())
+ if(drill){
+  const isMulti=!!drill.meta?.multi
+  const answerOps=verdict
+   ? box('已选 '+verdict.pick+' · '+(verdict.correct?(verdict.assisted?'提示后对':'正确'):'错误')+(verdict.reviewMessage?' · '+verdict.reviewMessage:'')+'\n'+verdict.solution+(verdict.due?'\n复测 '+verdict.due:''))+
+     '<div class="ui-actions">'+btn('重选范围','dr:reset','link')+btn('再来一题','dr:again','primary')+'</div>'
+   : isMulti
+    ? '<div class="aig-ans-bar">'+
+       '<div class="aig-pick-group">'+['A','B','C','D'].map(x=>btn((multiPicks.has(x)?'✓ ':'')+x,'dr:mtog:'+x,multiPicks.has(x)?'primary':'on')).join('')+'</div>'+
+       '<div class="aig-pick-ops">'+btn('提示','askHint','link')+btn('提交'+([...multiPicks].length?' ('+[...multiPicks].sort().join('')+')':''),'dr:mpick','primary')+'</div>'+
+      '</div>'
+    : '<div class="aig-ans-bar">'+
+       '<div class="aig-pick-group">'+['A','B','C','D'].map(x=>btn(x,'dr:pick:'+x,'on')).join('')+'</div>'+
+       '<div class="aig-pick-ops">'+btn('提示','askHint','link')+btn('换范围','dr:reset','link')+'</div>'+
+      '</div>'
+  return panel(
+   '<div class="ui-head"><h3>'+esc(verdict?drill.scope:(isMulti?'多选（2–3 项）':'单选'))+'</h3>'+(verdict?'':btn('重选','dr:reset','link'))+'</div>'+
+   formatDrillBodyHtml(drill.body)+answerOps+
+   (verdict?'<p class="muted" style="margin:8px 0 0;font-size:12px">材料：'+esc(drill.refs)+'</p>':'')+boxStatus()
+  )
+ }
+ const tracks=availableAigTracks()
+ if(!tracks.includes(drillForm.track))selectAigTrack(tracks[0])
+ const cur=AIG_UI_META[drillForm.track]||AIG_UI_META.major
  const messages=window.practiceMessages()
- return title('选择出题范围','可组合考点、文字要求和对话摘录。每次生成一道单选题。')+
- panel('<label>选择考点<select id="drTopic"><option value="">不限考点</option>'+options(drillForm.k)+'</select></label>'+
- '<label>写下范围或要求<textarea id="drText" maxlength="300" placeholder="例如，只考皮亚杰的守恒实验，用新情境考我。">'+esc(drillForm.text)+'</textarea></label>'+
- '<label>引用当前对话<select id="drMsg"><option value="">选择一条消息</option>'+messages.map((m,i)=>'<option value="'+i+'">'+esc(m.role==='user'?'我':'Pi')+' · '+esc(m.content.slice(0,52))+'</option>').join('')+'</select></label>'+
- '<textarea id="drQuote" maxlength="1500" placeholder="也可以粘贴讨论片段，保留想考的部分。">'+esc(drillForm.quote)+'</textarea>'+
- (preview?'<h3>将发送给模型的材料</h3>'+preview.refs.map(r=>'<details><summary>'+esc(r.name)+'</summary>'+box(r.body)+'</details>').join('')+'<p>出题和复核各调用一次模型。</p>'+btn('确认并生成','dr:create','primary'):
- btn('核对出题范围','dr:preview','primary'))+boxStatus())
+ const trackBar=tracks.length>1
+  ? '<div class="seg-bar" style="margin-bottom:12px">'+tracks.map(id=>btn(AIG_UI_META[id].name,'dr:track:'+id,drillForm.track===id?'on':'')).join('')+'</div>'
+  : ''
+ const trackControls=drillForm.track==='foreign'
+  ? '<div class="aig-ctrl-grid">'+
+     '<label>级别<select id="drSub">'+cur.subs.map(([v,l])=>'<option value="'+v+'"'+(drillForm.subTrack===v?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label>'+
+     '<label>题型<select id="drStyle">'+cur.styles.map(([v,l])=>'<option value="'+v+'"'+(drillForm.style===v?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label>'+
+    '</div>'+
+    '<label class="aig-check"><input type="checkbox" id="drUseWeb"'+(drillForm.useWeb?' checked':'')+'> 联网找素材</label>'
+  : drillForm.track==='politics'
+  ? '<div class="aig-ctrl-grid">'+
+     '<label>模块<select id="drSub">'+cur.subs.map(([v,l])=>'<option value="'+v+'"'+(drillForm.subTrack===v?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label>'+
+     '<label>题型<select id="drMulti"><option value="0"'+(!drillForm.multi?' selected':'')+'>单选</option><option value="1"'+(drillForm.multi?' selected':'')+'>多选（2–3 项）</option></select></label>'+
+    '</div>'+
+    '<label class="aig-check"><input type="checkbox" id="drUseWeb"'+(drillForm.useWeb?' checked':'')+'> 联网找素材</label>'
+  : ''
+
+ const auxGrid='<div class="aig-ctrl-grid">'+
+  '<label>'+(drillForm.track==='major'?'考点':'知识库节点')+'<select id="drTopic"><option value="">不限</option>'+options(drillForm.k)+'</select></label>'+
+  '<label>引用对话<select id="drMsg"><option value="">不引用</option>'+messages.map((m,i)=>'<option value="'+i+'">'+esc(m.role==='user'?'我':'Pi')+' · '+esc(m.content.slice(0,40))+'</option>').join('')+'</select></label>'+
+ '</div>'
+
+ return panel('<div class="aig-form">'+
+  trackBar+
+  trackControls+
+  '<label>范围<textarea id="drText" maxlength="300" rows="2" placeholder="'+esc(cur.topicPh)+'">'+esc(drillForm.text)+'</textarea></label>'+
+  auxGrid+
+  '<label>材料<textarea id="drQuote" maxlength="2400" rows="3" placeholder="'+esc(cur.quotePh)+'">'+esc(drillForm.quote)+'</textarea></label>'+
+  (preview
+   ? '<div class="aig-prev-list"><h4>已选材料（'+preview.refs.length+'）</h4>'+
+     preview.refs.map(r=>'<details><summary>'+esc(r.name)+'</summary>'+box(r.body)+'</details>').join('')+
+     '</div><div class="ui-actions">'+btn('重新预览','dr:preview','link')+btn('生成题目','dr:create','primary')+'</div>'
+   : '<div class="ui-actions">'+btn('预览材料','dr:preview','primary')+'</div>')+
+  boxStatus()+'</div>'
+ )
 }
-function boxStatus(){return '<p role="status">'+esc(drillBusy?'正在处理，请稍候…':drillMessage)+'</p>'}
+function boxStatus(){return drillBusy||drillMessage?'<p role="status" class="muted" style="margin:6px 0 0;font-size:12.5px">'+esc(drillBusy?'处理中…':drillMessage)+'</p>':''}
+function clearDrillPreview(){
+ if(!preview)return
+ preview=null
+ if(view===2&&quizTab===6)render(2)
+}
 document.addEventListener('input',e=>{
- const field={drTopic:'k',drText:'text',drQuote:'quote',drMsg:'quote'}[e.target.id]
- if(!field)return
- const v=e.target.value
- drillForm[field]=field==='k'?(v===''?null:+v):e.target.id==='drMsg'?(v===''?'':window.practiceMessages()[+v]?.content.slice(0,1500)||''):v
- if(e.target.id==='drMsg')$('#drQuote').value=drillForm.quote
- if(preview){preview=null;const b=$('[data-do="dr:create"]');if(b){b.dataset.do='dr:preview';b.textContent='重新核对范围';b.closest('.panel').querySelectorAll('details,h3,p').forEach(x=>x.remove())}}
+ const id=e.target.id
+ const field={drTopic:'k',drText:'text',drQuote:'quote',drMsg:'quote',drSub:'subTrack',drStyle:'style'}[id]
+ if(field){
+  const v=e.target.value
+  if(['k','text','quote'].includes(field))delete drillForm.mistakeId
+  drillForm[field]=field==='k'?(v===''?null:+v):id==='drMsg'?(v===''?'':window.practiceMessages()[+v]?.content.slice(0,2400)||''):v
+  if(id==='drMsg'&&$('#drQuote'))$('#drQuote').value=drillForm.quote
+  if(preview){preview=null;const b=$('[data-do="dr:create"]');if(b){b.dataset.do='dr:preview';b.textContent='预览材料';b.closest('.aig-form')?.querySelector('.aig-prev-list')?.remove()}}
+ }
+})
+document.addEventListener('change',e=>{
+ const id=e.target.id
+ if(id==='drUseWeb'){drillForm.useWeb=!!e.target.checked;clearDrillPreview()}
+ if(id==='drMulti'){drillForm.multi=e.target.value==='1';clearDrillPreview()}
+ if(id==='drSub'){drillForm.subTrack=e.target.value;clearDrillPreview()}
+ if(id==='drStyle'){drillForm.style=e.target.value;clearDrillPreview()}
 })
 async function drillAction(a){
  if(drillBusy)return
@@ -53,12 +172,21 @@ async function drillAction(a){
   eqSrc=$('#realYear').value;eqType=$('#realType').value;eqSubj=$('#realSubject').value;eqQuery=$('#realText').value;eqOnly=eqTopicK=null
   quizTab=1;examBankItems=null;return render(2)
  }
- if(a==='dr:reset'){drill=verdict=preview=null;drillMessage='';return render(2)}
+ if(a.startsWith('dr:track:')){
+  selectAigTrack(a.slice(9))
+  return render(2)
+ }
+ if(a.startsWith('dr:mtog:')){
+  const ch=a.slice(8)
+  if(multiPicks.has(ch))multiPicks.delete(ch);else multiPicks.add(ch)
+  return render(2)
+ }
+ if(a==='dr:reset'){delete drillForm.mistakeId;drill=verdict=preview=null;multiPicks.clear();drillMessage='';return render(2)}
  drillBusy=true;drillMessage=''
  const original=JSON.stringify(drillForm)
  try{
   if(a.startsWith('dr:retry:')){
-   drill=await api('drills',{op:'get',id:a.split(':')[2]});verdict=preview=null;quizTab=6;return render(2)
+   drill=await api('drills',{op:'get',id:a.split(':')[2]});verdict=preview=null;multiPicks.clear();quizTab=6;return render(2)
   }
   if(quizTab===6)render(2)
   if(a==='dr:preview'){
@@ -66,13 +194,16 @@ async function drillAction(a){
    if(original===JSON.stringify(drillForm))preview=r
   }
   if(a==='dr:create'||a==='dr:again'){
-   if(!preview){drillForm={k:null,text:drill.scope,quote:''};drill=verdict=null;return}
+   if(!preview){drillForm={...drillForm,k:null,text:drill.scope,quote:''};drill=verdict=null;multiPicks.clear();return}
+   if(!hasModelKey()){showSettings();toast('请先填写模型 API Key');return}
    const cfg=providerConfig()
-   const q=await api('drills',{...drillForm,op:'create',key:$('#key').value,model:cfg.model,baseUrl:cfg.baseUrl,approved:preview.refs})
-   drill=q;verdict=null
+   const q=await api('drills',{...drillForm,op:'create',key:$('#key').value,model:cfg.model,baseUrl:cfg.baseUrl,approved:preview.refs,previewToken:preview.previewToken||''})
+   drill=q;verdict=null;multiPicks.clear()
   }
-  if(a.startsWith('dr:pick:')&&!verdict){
-   verdict=await api('drills',{op:'answer',id:drill.id,assisted:!!drill.assisted,pick:a.split(':')[2],request:crypto.randomUUID()})
+  if((a.startsWith('dr:pick:')||a==='dr:mpick')&&!verdict){
+   const pick=a==='dr:mpick'?[...multiPicks].sort().join(''):a.split(':')[2]
+   if(a==='dr:mpick'&&(pick.length<2||pick.length>3)){drillMessage='请选 2–3 项';toast(drillMessage);return}
+   verdict=await api('drills',{op:'answer',id:drill.id,assisted:!!drill.assisted,pick,request:crypto.randomUUID()})
    S=await api('state');kitCache=null;window.renderHarnessWelcome?.()
   }
  }catch(e){drillMessage=e.message;toast(e.message)}
@@ -83,5 +214,5 @@ const specialSets=[
  [['误导信息范式','事件发生后，给不同组不同措辞的提问。','比较随后记忆测验中的错误报告率。','控制原事件、测验间隔和测试问题。'],['守恒任务','将等量的水从相同容器倒入不同形状的容器。','记录数量判断及其理由。','排除重复提问产生的暗示。'],['斯特鲁普任务','操纵词义与墨色是否一致，要求报告墨色。','比较正确反应时和错误率。','检查速度与准确率之间的权衡。']]
 ]
 function focusSpecial(){
- return specialSets[section-1].map(([name,...lines],i)=>panel('<h3>'+name+'</h3><p>'+lines[0]+'</p><details><summary>'+(section===1?'回忆核心观点，再展开':'想一想因变量与控制方法')+'</summary>'+box(lines.slice(1).join('\n'))+'</details>'+btn('用这个范围出题','dr:topic:'+i,'link'))).join('')
+ return specialSets[section-1].map(([name,...lines],i)=>panel('<div class="ui-head"><h3>'+name+'</h3>'+btn('出题','dr:topic:'+i,'link')+'</div><p>'+lines[0]+'</p><details><summary>要点</summary>'+box(lines.slice(1).join('\n'))+'</details>')).join('')
 }

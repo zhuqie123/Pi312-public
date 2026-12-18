@@ -5,6 +5,10 @@
   let activeRunId = ''
   let lastSeenLogId = 0
   let voiceRec = null
+  let mentionedNodes = []
+  let mentionItems = []
+  let mentionIdx = 0
+  let mentionRange = null
 
   const SLASH_CMDS = [
     {cmd:'/search',desc:'联网查网页、百科与论文索引，仅发送公开关键词',sample:'/search ' },
@@ -14,8 +18,9 @@
     { cmd: '/brain', desc: '打开 3D 脑区模型（可加脑区名，如 /brain 海马）', sample: '/brain ' },
     { cmd: '/calendar', desc: '打开月视图学习日历与每日打卡', sample: '/calendar' },
     { cmd: '/kb', desc: '打开知识库（可加关键词）', sample: '/kb ' },
-    { cmd: '/quiz', desc: '打开刷题中心（选择题 / 闭卷抽背 / 错题本）', sample: '/quiz' },
-    { cmd: '/tasks', desc: '管理定时任务（输入 /tasks 25 快捷设 25 分钟提醒）', sample: '/tasks' },
+    { cmd: '/quiz', desc: '打开刷题与 AI 模拟', sample: '/quiz' },
+    { cmd: '/mistakes', desc: '打开错题本与 AI 错因复盘', sample: '/mistakes' },
+    { cmd: '/tasks', desc: '管理定时任务', sample: '/tasks' },
     { cmd: '/mixed', desc: '打开 2×2 混合实验设计交互图解', sample: '/mixed' },
     { cmd: '/status', desc: '查看今日 312 学习概况与到期考点', sample: '/status' },
     { cmd: '/compact', desc: '压缩当前长会话的早期上下文为摘要', sample: '/compact' },
@@ -23,31 +28,32 @@
   ]
 
   const WORKSPACE_TOOLS = [
-    ['kb', '知识库', 'book'],
-    ['quiz', '刷题与错题', 'pen'],
-    ['calendar', '学习日历', 'date'],
-    ['brain', '专题', 'grid']
+    ['calendar', '日历', 'date', '月 / 周 / 日视图与掌握规划'],
+    ['quiz', '刷题', 'pen', '真题、AI 模拟题与阅卷'],
+    ['admissions', '院校追踪', 'grid', '对照往年分数与招生要求'],
+    ['mistakes', '错题本', 'alert', '错题收录、AI 归因与变式验收'],
+    ['kb', '知识库', 'book', '三库导图、Markdown 节点与双链']
   ]
 
   const STARTER_CARDS = [
     {
       tag: '主动摸底建档',
-      title: '3 分钟摸底，帮我建立 312 当前学习状况画像',
-      prompt: '请结合我目前本地的学习行为诊断与画像缺口，通过简短自然的对话摸底，帮我建立准确的 312 当前学习状况画像并同步考期与学习节奏。'
+      title: '3 分钟摸底，配置我的考研方向与学习状况画像',
+      prompt: '请结合我目前本地的学习状况，通过简短自然的对话摸底，帮我配置目标考研专业、考试科目与考期，并建立准确的学习状况画像。'
     },
     {
       tag: '3D 解剖联动',
       title: '用 3D 脑模型带我区分海马和杏仁核',
-      prompt: '请帮我在右侧打开 3D 脑模型透视视图聚焦到海马，结合 H.M. 病例讲清海马与杏仁核在 312 中的高频区别，然后考我一道题。'
+      prompt: '请帮我在右侧打开 3D 脑模型透视视图聚焦到海马，结合 H.M. 病例讲清海马与杏仁核的高频区别，然后考我一道题。'
     },
     {
       tag: '智能排日历 + 定时',
       title: '帮我安排明天 2 小时计划并设晚间复盘提醒',
-      prompt: '先查看我目前的学习概况和目录，帮我在明天上午 9:00 安排 2 小时 312 学习计划写入日历，并设一个每天 21:00 的晚间复盘提醒。'
+      prompt: '先查看我目前的学习概况与待掌握目标，帮我在明天上午 9:00 安排 2 小时学习计划写入日历，并设一个每天 21:00 的晚间复盘提醒。'
     },
     {
       tag: '本地体检 · 离线可用',
-      title: '先看我目前的 312 学习状况诊断与画像缺口',
+      title: '体检我目前的各科薄弱项与画像缺口',
       prompt: '/diagnose'
     }
   ]
@@ -93,8 +99,28 @@
   function renderSidebar() {
     if (!S) return
     const curKey = activeCanvasKey()
-    const menu=([ck,label,ic])=>`<button type="button" class="h-tool-btn${curKey===ck?' on':''}" data-canvas="${ck}">${icon(ic,16)}<span>${label}</span></button>`
-    $('#hTools').innerHTML=WORKSPACE_TOOLS.map(menu).join('')
+    const tp = savedPlan(S.today)
+    const leftToday = tp ? tp.items.filter(x => !x.done).length : 0
+    const retryCnt = wrong().length + (S.learning?.retries?.length || 0) + (S.learning?.drills?.length || 0)
+    const kbCnt = (S.desk?.list || []).filter(t => !t.archived).length
+    const needsRecal = !!S.calendar?.recalibration?.needsRecalibration
+    const mbActive = S.mistakes?.stats?.active || 0
+    const badgeFor = ck => {
+      if (ck === 'calendar' && needsRecal) return `<small class="is-alert">校准</small>`
+      if (ck === 'calendar' && leftToday) return `<small>${leftToday}</small>`
+      if (ck === 'mistakes' && mbActive) return `<small class="is-alert">${mbActive}</small>`
+      if (ck === 'admissions' && S.admissions?.rows.some(r=>r.changed)) return '<small class="is-alert">待核对</small>'
+      if (ck === 'kb' && kbCnt) return `<small>${kbCnt}</small>`
+      return ''
+    }
+    const menu=([ck,label,ic,tip,subBadge])=>`<button type="button" class="h-tool-btn${curKey===ck?' on':''}" data-canvas="${ck}" title="${esc(tip||label)}">${icon(ic,16)}<span>${esc(label)}</span>${subBadge!==undefined?(subBadge?`<small>${esc(subBadge)}</small>`:''):badgeFor(ck)}</button>`
+    const spPages=(S.examProfile?.subjectPages||[]).map(p=>{
+      const ic=p.id==='major'?'grid':p.id==='foreign'?'star':'stack'
+      const badge=p.id==='major'?(p.slots?.length>1?p.slots.length+' 门':p.shortTitle.replace(/\s+/g,'')):p.id==='politics'?'101':''
+      return ['subject:'+p.id,p.title,ic,p.subtitle,badge]
+    })
+    const spHead=`<div class="h-subsec-row"><span>我的科目页</span><button type="button" class="h-subsec-edit" data-do="path:exam" title="修改考研科目">改科目</button></div>`
+    $('#hTools').innerHTML=WORKSPACE_TOOLS.map(menu).join('')+spHead+(spPages.length?spPages.map(menu).join(''):'<button type="button" class="h-tool-btn" data-do="path:exam">'+icon('grid',16)+'<span>确认考研科目…</span></button>')
     $('#hQuickCanvas').innerHTML=''
     const sessions = S.sessions || []
     $('#hSessions').innerHTML = sessions.length
@@ -114,13 +140,110 @@
 
   function renderWelcome() {
     if(canvasOpen){
-      const tips={2:['卡在哪一步？','做题时点「问 Pi 要提示」，我会先给线索。'],5:['一起读这页','告诉我哪一步没读懂，或让我抽背当前考点。'],10:['一起看专题','可以问我概念之间的联系。'],11:['一起安排学习','说说今天有多少时间、想复习哪些内容。']}
-      const [title,body]=tips[view]
-      return '<div class="h-welcome"><h2>'+title+'</h2><p class="muted">'+body+'</p></div>'
+      const curDay=typeof planDate==='function'?planDate():S.today
+      const curYm=typeof window.calViewedMonth==='function'?window.calViewedMonth():curDay.slice(0,7)
+      const curWk=typeof window.calViewedWeek==='function'?window.calViewedWeek():curDay
+      const cv=window.getCalView?.()||'month'
+      const rmPlan=(S.calendar?.roadmap||{})[curYm]||null
+      const recal=S.calendar?.recalibration||{}
+      const curCard=view===5&&kbView==='card'?item(kbId):null
+      const curBrain=view===10&&section===0&&typeof brainById==='function'?brainById(region):null
+      const calChips=[]
+      if(cv==='month'){
+        if(recal.needsRecalibration)calChips.push(['新月校准 '+recal.currentMonth+' 目标','请结合当前掌握度、错题与上月遗留，重新校准 '+recal.currentMonth+' 的掌握目标与月考并写入日历。'])
+        else if(!recal.hasRoadmap)calChips.push(['规划考前逐月掌握目标','请为我制定从本月到明年 312 考研的逐月掌握规划并写入日历：落到掌握什么与验收标准，每月配月考，阶段考因人而异。'])
+        else calChips.push(['按现状调整 '+curYm+' 月规划','请结合近期错题与完成度，评估并调整 '+curYm+' 及后续月份的掌握目标和考试节点。'])
+        if(rmPlan)calChips.push(['主持 '+Number(curYm.slice(5))+' 月掌握度月考','现在开始 '+curYm+' 月考，请围绕本月掌握目标先出检验题（不泄底），答完按 312 规则批改并记录成绩。'])
+        calChips.push(['把本月拆解到本周规划','请把 '+curYm+' 未完成掌握目标拆解为本周（'+curWk+'）的周掌握目标并写入周视图。'])
+      }else if(cv==='week'){
+        calChips.push(['拆解本周掌握目标','请承接本月规划，帮我制定 '+curWk+' 这一周的掌握目标与周小测，直接写入周视图。'])
+        calChips.push(['为明天排 2 小时日程','请围绕本周未掌握目标，帮我为明天排 2 小时学习时段并写入日历。'])
+        calChips.push(['复盘本周执行与薄弱项','请查看本周日历打卡与错题，指出最需要补强的一个掌握点。'])
+      }else{
+        calChips.push(['排 '+curDay.slice(5)+' 的 2 小时日程','请紧扣本周/本月待掌握目标与到期考点，帮我为 '+curDay+' 排 2 小时日程并写入日历。'])
+        calChips.push(['设 21:00 晚间复盘提醒','请创建一个每天 21:00 的晚间排课与复盘定时提醒。'])
+      }
+      const calTitle=cv==='month'?(recal.needsRecalibration?'新月校准':'月度规划'):cv==='week'?'本周规划':'今日安排'
+      const cards={
+        11:{
+          tag:({month:'月视图 '+curYm,week:'周视图 '+curWk.slice(5),day:'日视图 '+curDay.slice(5)})[cv],
+          title:calTitle,body:'',chips:calChips.slice(0,3).map(([l,p])=>[l.slice(0,10),p])
+        },
+        5:(()=>{
+          const vm=typeof activeKbVaultMeta==='function'?activeKbVaultMeta():{id:'major',name:'知识库'}
+          return {
+            tag:vm.name+(curCard?' · '+curCard.subject:''),
+            title:curCard?curCard.name:vm.name,
+            body:'',
+            chips:curCard?[
+              ['易混精讲','请精讲「'+curCard.name+'」，点出 1–2 个最易混淆概念的分界线与最小差异考场例句，并联动真题。'],
+              ['闭卷抽背','围绕「'+curCard.name+'」先提 1 个闭卷开放问题，不要剧透答案。'],
+              ['找关联真题','请检索与「'+curCard.name+'」最相关的真题与易混知识点，并用 link_knowledge 建立题目双链。']
+            ]:[
+              ['AI 智能建库',`请调用 analyze_uploaded_sources(vault="${vm.id}") 为我的「${vm.name}」挑选主干教材并构建或更新章节架构。`],
+              ['补齐核心节点','请检查「'+kbSubj+' · '+kbChap+'」缺少的高频考点，帮我新建 Markdown 节点并建立题目双链。']
+            ]
+          }
+        })(),
+        2:{
+          tag:'刷题与模拟',
+          title:'解题协同',
+          body:'',
+          chips:[
+            ['给一条线索','针对右侧当前题目，只给一条审题思路线索，不要剧透答案。'],
+            ['易混边界','帮我梳理这道题背后最容易混淆的两个概念，给一句判别口诀。'],
+            ['复盘错因','查看我近期的错题本与高频错因，归纳薄弱点并写入长期记忆。']
+          ]
+        },
+        13:{
+          tag:'院校追踪',title:'报考信息核对',body:'',
+          chips:[['对照历年分数','请读取当前院校档案，对照各年的复试线和拟录取初试最低分，标明口径差异和缺失项。'],['检查招生变化','检查当前院校公告，逐条对照招生要求和参考书目。年份与专业未核实的内容保留待查。']]
+        },
+        12:{
+          tag:'错题本',
+          title:'错题闭环',
+          body:'',
+          chips:[
+            ['高频错因复盘','请加载 error-clinic 并调用 manage_mistakes(op:"stats") 和 list，梳理我当前最顽固的错题类型并给纠偏方案。'],
+            ['按错因出变式','请读取我错题本里最顽固的错题，针对同一错因引导我用 AI 模拟题做一次迁移验收。'],
+            ['写进本周目标','请结合我错题本的高频错因，把攻克这些薄弱点写进本周掌握规划。']
+          ]
+        },
+        10:(()=>{
+          const sp=(S?.examProfile?.subjectPages||[]).find(p=>p.id===activeSubjectPage)||S?.examProfile?.subjectPages?.[0]
+          const br=(S?.courseBriefs||{})[sp?.id||'major']||{}
+          const cname=sp?.subtitle||sp?.title||'本门课程'
+          const hasBrief=!!br.updatedAt
+          const isBrain=subjectSubTab==='brain3d'&&curBrain
+          if(isBrain){
+            return {
+              tag:'3D 脑区 · '+curBrain.name,
+              title:curBrain.name,
+              body:'',
+              chips:[
+                ['病例精讲','结合经典病例讲透「'+curBrain.name+'」功能，并刻意对比易混相邻脑区。'],
+                ['定位自测','请帮我在右侧开启 3D 脑区定位自测模式。']
+              ]
+            }
+          }
+          return {
+            tag:sp?.title||'科目页',
+            title:cname,
+            body:'',
+            chips:[
+              [hasBrief?'刷新课程档案':'联网建课程档案',`请调用 web_search 联网调研「${cname}」（pageId="${sp?.id||'major'}"）当下主流教材、历年真题特点、试卷考试形式与题型分值，然后调用 save_course_brief(pageId="${sp?.id||'major'}", ...) 写入本页档案（不放进个人记忆），并在对话里简要建议可选模块由我决定是否开启。`],
+              ['建本科知识库',`请调用 analyze_uploaded_sources 检查我上传的「${cname}」资料，挑出最适合做大架构的主干教材帮我整理知识库。`],
+              ['出本科模拟题',`我想练习「${cname}」的 AI 模拟题，请加载 item-writer 并打开对应轨道的 AI 模拟题面板。`]
+            ]
+          }
+        })()
+      }
+      const c=cards[view]||cards[11]
+      return '<div class="ctx-copilot"><span class="ctx-tag">'+esc(c.tag)+'</span><h2>'+esc(c.title)+'</h2>'+(c.body?'<p>'+esc(c.body)+'</p>':'')+'<div class="ctx-chips">'+
+        c.chips.map(([label,prompt])=>`<button type="button" class="ctx-chip" data-ctx-prompt="${esc(prompt)}"><span>${esc(label)}</span><i>↗</i></button>`).join('')+
+      '</div></div>'
     }
-    return '<div class="h-welcome">'+nextStep()+'<div class="path-more">'+
-      (S.learning.next[0].type==='plan'?'<button data-starter="0">先做一次学情摸底</button>':'')+
-      '<button data-do="qtab3">查看错题</button></div></div>'
+    return '<div class="h-welcome">'+nextStep()+'</div>'
   }
 
   function renderPlanCard(steps) {
@@ -139,7 +262,7 @@
     }
     host.innerHTML = '<div class="h-thread">' + chatMessages.map(m => {
       if (m.role === 'user') {
-        return `<div class="msg msg-user"><div class="msg-bubble">${esc(m.content)}</div></div>`
+        return `<div class="msg msg-user"><div class="msg-bubble">${renderUserText(m.content)}</div></div>`
       }
       const tools=(m.tools||[]).filter(t=>t.name!=='memory_engine')
       return `<div class="msg msg-ai">
@@ -180,7 +303,7 @@
     b.hidden = false
     b.innerHTML = `<div class="alarm-inner"><div class="alarm-dot"></div><div class="alarm-copy"><b>⏰ ${esc(log.title)}</b><p>${esc(log.summary)}</p></div><div class="alarm-ops"><button type="button" class="primary" data-alarm="go:${log.id}:${log.target}">前往查看</button><button type="button" data-alarm="close:${log.id}">知道了</button></div></div>`
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      try { new Notification('知返 · ' + log.title, { body: log.summary }) } catch {}
+      try { new Notification('研pi · ' + log.title, { body: log.summary }) } catch {}
     }
   }
 
@@ -249,8 +372,14 @@
     } else if (cmd === '/quiz') {
       canvas = { view: 'quiz', tab: 0 }
       toolLabel = '打开刷题工作区'
-      summary = '已打开选择题 / 闭卷抽背 / 错题本'
-      reply = '已在右侧打开 **刷题与巩固**，包含选择题、闭卷背诵与批改、以及错题本。遇到拿不准的题随时在这里问我。'
+      summary = '已打开刷题与 AI 模拟'
+      reply = '已在右侧打开 **刷题与阅卷**。'
+    } else if (cmd === '/mistakes') {
+      canvas = { view: 'mistakes' }
+      const st = S.mistakes?.stats || {}
+      toolLabel = '打开错题本'
+      summary = `待消灭 ${st.active || 0} 题 · 高信心错 ${st.highConf || 0}`
+      reply = `已在右侧打开 **错题本**（待消灭 **${st.active || 0}** 题，今日复测 **${st.dueToday || 0}** 题）。点击任意错题的「AI 诊断」「变式验收」或直接把错题发给我，我帮你归因并同步沉淀。`
     } else if (cmd === '/mixed') {
       canvas = { view: 'mixed' }
       toolLabel = '打开 2×2 混合设计图解'
@@ -318,13 +447,13 @@
     const clearDraft=()=>{if(textOverride===undefined){input.value='';autoResizeInput()}}
 
     const search=raw.match(/^(?:请|帮我|请帮我)?(?:联网搜索|联网查一下|联网查|上网搜一下|上网搜索|网上查一下)[：: \t]*(.+)$/u)
-    if(search&&!$('#key').value&&!S.hasKey){clearDraft();return runLocalSlash('/search '+search[1])}
+    if(search&&!window.hasModelKey?.()){clearDraft();return runLocalSlash('/search '+search[1])}
     if (raw.startsWith('/')) {
       const handled = await runLocalSlash(raw)
       if (handled){clearDraft();return}
     }
 
-    if (!$('#key').value && !S.hasKey) {
+    if (!window.hasModelKey?.()) {
       showSettings()
       toast('填写密钥后即可继续对话')
       return
@@ -360,6 +489,10 @@
     $('#hSendBtn').textContent = '⏹ 停止'
     $('#hSendBtn').classList.add('is-stop')
 
+    const sendMentionKs = mentionedNodes.map(n => n.k)
+    mentionedNodes = []
+    renderMentionStrip()
+    if ($('#mentionPop')) $('#mentionPop').hidden = true
     const userMsg = { role: 'user', content: raw }
     const aiMsg = { role: 'assistant', content: '', tools: [], plan: null, canvas: null, loopStatus: '第 1 轮 · 正在装配上下文与预装技能索引…', streaming: true }
     chatMessages.push(userMsg, aiMsg)
@@ -378,6 +511,7 @@
           key: $('#key').value,
           model: cfg.model,
           baseUrl: cfg.baseUrl,
+          mentionedKs: sendMentionKs,
           uiContext: help ? {canvas:'quiz',hintBody:help.body} : window.getUiContext?.() || null
         })
       })
@@ -427,7 +561,8 @@
             if (data.canvas && !['agent','tasks'].includes(data.canvas.view)) {
               aiMsg.canvas = data.canvas
               // A tool may suggest a destination, but never take over a student's work.
-              if (!help && !preferences.open && view!==2 && view!==5 && initialPage===$('#page').firstElementChild) {
+              if(view===13&&data.canvas.view==='admissions'&&data.canvas.draft&&!admissionDraft)openAdmissions(data.canvas)
+              if (!help && !preferences.open && view!==2 && view!==5 && view!==13 && initialPage===$('#page').firstElementChild) {
                 S = await api('state')
                 if(initialPage===$('#page').firstElementChild && !preferences.open){
                   if(data.canvas.view==='calendar')refreshDayDraft(data.canvas.day)
@@ -453,9 +588,18 @@
             updateBell()
             renderSidebar()
             renderMessages()
-            if(view===11 && aiMsg.tools.some(t=>['toggle_calendar_item','save_calendar_plan'].includes(t.name))){
+            if(aiMsg.tools.some(t=>t.name==='configure_exam_profile')){
+              window.syncBrandTag?.()
+              kbSubj='';kbChap='';kbOpen=null
+              if(canvasOpen&&view!==13&&!(view===5&&(kbMdEdit||kbView==='new')))render(view)
+            }
+            if(view===13&&!admissionDraft&&aiMsg.tools.some(t=>t.name==='track_admissions'))render(13)
+            if(view===11 && aiMsg.tools.some(t=>['toggle_calendar_item','save_calendar_plan','save_monthly_roadmap','save_weekly_plan','update_exam_checkpoint'].includes(t.name))){
               refreshDayDraft(planDate())
               redraw()
+            }
+            if(view===5 && !kbMdEdit && kbView!=='new' && aiMsg.tools.some(t=>['patch_kb_section','save_note_or_card','link_knowledge'].includes(t.name))){
+              render(5)
             }
           } else if (ev === 'error') {
             aiMsg.streaming = false
@@ -490,6 +634,91 @@
     el.style.height = Math.min(180, el.scrollHeight) + 'px'
   }
 
+  function renderUserText(raw) {
+    const safe = esc(String(raw || ''))
+    const pool = (S?.desk?.list || []).filter(t => !t.archived)
+    if (!pool.length) return safe
+    const byName = new Map(pool.map(t => [t.name, t]))
+    return safe.replace(/@([^\s@，。！？、,.;:?!（）()&lt;&gt;]{2,36})/g, (full, q) => {
+      const hit = byName.get(q) || pool.find(t => t.name.includes(q) || q.includes(t.name))
+      if (!hit) return full
+      const cv = esc(JSON.stringify({ view: 'kb', k: hit.k }))
+      return `<button type="button" class="chat-mention-pill" data-open-canvas="${cv}" title="点击打开「${esc(hit.name)}.md」">@${esc(q)}</button>`
+    })
+  }
+
+  function renderMentionStrip() {
+    const strip = $('#mentionStrip')
+    if (!strip) return
+    if (!mentionedNodes.length) { strip.hidden = true; strip.innerHTML = ''; return }
+    strip.hidden = false
+    strip.innerHTML = '<small class="m-strip-lbl">已引用节点：</small>' + mentionedNodes.map(n =>
+      `<span class="m-chip"><b>@${esc(n.name)}</b><i>${esc(n.subject)}</i><button type="button" data-rm-mention="${n.k}" aria-label="移除引用">×</button></span>`
+    ).join('')
+  }
+
+  function vaultLabelOf(v) {
+    return ({ major: '专业课', foreign: '外语', politics: '政治' })[v] || '专业课'
+  }
+
+  function updateMentionMenu() {
+    const inp = $('#hInput'), pop = $('#mentionPop')
+    if (!inp || !pop || !S) return
+    const pos = inp.selectionStart ?? inp.value.length
+    const before = inp.value.slice(0, pos)
+    const m = before.match(/(?:^|[\s，。！？、,.;:?!（）()【】])@([^\s@]{0,28})$/)
+    if (!m) { pop.hidden = true; mentionRange = null; mentionItems = []; return }
+    const q = m[1].trim().toLowerCase()
+    const atPos = before.lastIndexOf('@')
+    mentionRange = [atPos, pos]
+    const pool = (S.desk?.list || []).filter(t => !t.archived && !t.demoOnly)
+    const filtered = pool.filter(t => !q || [t.name, t.subject, t.chapter || ''].join(' ').toLowerCase().includes(q))
+      .sort((a, b) => Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)) || b.count - a.count)
+      .slice(0, 8)
+    mentionItems = filtered
+    mentionIdx = 0
+    if (!filtered.length) {
+      pop.hidden = false
+      pop.innerHTML = '<div class="mention-empty">知识库中暂无匹配节点（输入关键词筛选，或先去知识库新建/上传教材建库）</div>'
+      return
+    }
+    $('#slashPop').hidden = true
+    pop.hidden = false
+    renderMentionPopHtml()
+  }
+
+  function renderMentionPopHtml() {
+    const pop = $('#mentionPop')
+    if (!pop) return
+    pop.innerHTML = '<div class="mention-head"><span>引用知识库节点（↑↓ 选择 · Enter 确认）</span></div>' +
+      mentionItems.map((t, idx) =>
+        `<button type="button" class="mention-item${idx === mentionIdx ? ' on' : ''}" data-pick-mention="${t.k}">` +
+        `<span class="mention-vtag">${esc(vaultLabelOf(t.vault))}</span>` +
+        `<span class="mention-main"><b>${esc(t.name)}</b><small>${esc(t.subject)}${t.chapter ? ' · ' + esc(t.chapter) : ''}</small></span>` +
+        `<span class="mm-md-tag">.md</span></button>`
+      ).join('')
+  }
+
+  function pickMentionNode(kVal) {
+    const t = (S?.desk?.list || []).find(x => x.k === Number(kVal))
+    const inp = $('#hInput'), pop = $('#mentionPop')
+    if (!t || !inp) return
+    const [start, end] = mentionRange || [inp.value.length, inp.value.length]
+    const inserted = '@' + t.name + ' '
+    inp.value = inp.value.slice(0, start) + inserted + inp.value.slice(end)
+    const nextPos = start + inserted.length
+    inp.setSelectionRange(nextPos, nextPos)
+    if (!mentionedNodes.some(x => x.k === t.k)) {
+      if (mentionedNodes.length >= 4) mentionedNodes.shift()
+      mentionedNodes.push({ k: t.k, name: t.name, subject: t.subject, chapter: t.chapter || '', vault: t.vault || 'major' })
+    }
+    if (pop) pop.hidden = true
+    mentionRange = null; mentionItems = []
+    renderMentionStrip()
+    autoResizeInput()
+    inp.focus()
+  }
+
   function updateSlashMenu() {
     const val = $('#hInput').value
     const pop = $('#slashPop')
@@ -497,6 +726,7 @@
     const q = val.split(/\s+/)[0].toLowerCase()
     const matches = SLASH_CMDS.filter(c => c.cmd.startsWith(q))
     if (!matches.length) { pop.hidden = true; return }
+    if ($('#mentionPop')) $('#mentionPop').hidden = true
     pop.hidden = false
     pop.innerHTML = matches.map(c => `<button type="button" class="slash-item" data-slash="${esc(c.sample)}"><b>${c.cmd}</b><span>${esc(c.desc)}</span></button>`).join('')
   }
@@ -531,6 +761,15 @@
     if (!inp.value.startsWith('/')) inp.value = '/'
     inp.focus(); updateSlashMenu()
   }
+  $('#hMentionBtn').onclick = () => {
+    const inp = $('#hInput')
+    const pos = inp.selectionStart ?? inp.value.length
+    const prefix = pos > 0 && !/\s/.test(inp.value[pos - 1]) ? ' @' : '@'
+    inp.value = inp.value.slice(0, pos) + prefix + inp.value.slice(pos)
+    const np = pos + prefix.length
+    inp.setSelectionRange(np, np)
+    inp.focus(); updateMentionMenu()
+  }
   $('#hImportBtn').onclick = () => $('#hFileInput').click()
   $('#hOcrBtn').onclick = () => $('#hImgInput').click()
 
@@ -556,7 +795,7 @@
     currentSessionId = saved.sessionId
     S.sessions = saved.sessions
     chatMessages.push({ role: 'user', content: '导入本地资料：' + files.map(f => f.name).join('、') }, saved.message)
-    renderSidebar(); renderMessages(); if(view!==2 && view!==5)openCanvasDirective(canvas)
+    renderSidebar(); renderMessages(); if(view!==2 && view!==5 && view!==13)openCanvasDirective(canvas)
   }
 
   $('#hImgInput').onchange = async e => {
@@ -592,12 +831,20 @@
     r.start(); $('#hVoiceBtn').textContent = '⏹ 停止'
   }
 
-  $('#hInput').addEventListener('input', () => { autoResizeInput(); updateSlashMenu() })
+  $('#hInput').addEventListener('input', () => { autoResizeInput(); updateSlashMenu(); updateMentionMenu() })
+  $('#hInput').addEventListener('click', () => updateMentionMenu())
   $('#hInput').addEventListener('keydown', e => {
+    const mPop = $('#mentionPop')
+    if (mPop && !mPop.hidden && mentionItems.length) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); mentionIdx = (mentionIdx + 1) % mentionItems.length; renderMentionPopHtml(); return }
+      if (e.key === 'ArrowUp') { e.preventDefault(); mentionIdx = (mentionIdx - 1 + mentionItems.length) % mentionItems.length; renderMentionPopHtml(); return }
+      if ((e.key === 'Enter' || e.key === 'Tab') && !e.isComposing) { e.preventDefault(); pickMentionNode(mentionItems[mentionIdx].k); return }
+      if (e.key === 'Escape') { e.preventDefault(); mPop.hidden = true; return }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault(); sendMessage()
     }
-    if (e.key === 'Escape') $('#slashPop').hidden = true
+    if (e.key === 'Escape') { $('#slashPop').hidden = true; if (mPop) mPop.hidden = true }
   })
 
   // Collapsible left sidebar
@@ -618,6 +865,13 @@
 
   // Delegated clicks for Harness elements
   document.addEventListener('click', async e => {
+    const pickM = e.target.closest('[data-pick-mention]')
+    if (pickM) { pickMentionNode(pickM.dataset.pickMention); return }
+    const rmM = e.target.closest('[data-rm-mention]')
+    if (rmM) {
+      mentionedNodes = mentionedNodes.filter(x => x.k !== Number(rmM.dataset.rmMention))
+      renderMentionStrip(); return
+    }
     const slashBtn = e.target.closest('[data-slash]')
     if (slashBtn) {
       const val = slashBtn.dataset.slash
@@ -629,6 +883,11 @@
     if (starter) {
       const card = STARTER_CARDS[+starter.dataset.starter]
       if (card) sendMessage(card.prompt)
+      return
+    }
+    const ctxPrompt = e.target.closest('[data-ctx-prompt]')
+    if (ctxPrompt) {
+      sendMessage(ctxPrompt.dataset.ctxPrompt)
       return
     }
     const sessBtn = e.target.closest('[data-sess]')
@@ -694,7 +953,7 @@
   }
   window.sendToHarness = prompt => {
     if ($('#hShell').classList.contains('fs-canvas')) window.setFullscreenPane?.('')
-    if (!$('#key').value && !S.hasKey) {
+    if (!window.hasModelKey?.()) {
       $('#hInput').value = prompt; autoResizeInput(); $('#hInput').focus()
       showSettings()
       return
@@ -705,7 +964,7 @@
     if ($('#hShell').classList.contains('fs-canvas')) window.setFullscreenPane?.('')
     if (!ctx) { $('#hInput')?.focus(); return }
     const prompt = ctx.draft || ('围绕「' + ctx.label + '」帮我梳理要点或出题抽背。')
-    if ($('#key').value || S.hasKey) return sendMessage(prompt)
+    if (window.hasModelKey?.()) return sendMessage(prompt)
     if (!$('#hInput').value) { $('#hInput').value=prompt; autoResizeInput() }
     showSettings()
   }
@@ -728,9 +987,11 @@
 
   // Boot!
   api('state').then(async s => {
-    if (!s.calendar) { $('#hMessages').innerHTML = box('请重新启动知返服务。'); return }
+    if (!s.calendar) { $('#hMessages').innerHTML = box('请重新启动研pi 服务。'); return }
     S = s
     lastSeenLogId = (S.tasks?.logs || [])[0]?.id || 0
+    window.syncProviderUI?.(S.modelConfig)
+    window.syncBrandTag?.()
     $('dialog').onclose()
     updateBell()
     renderSidebar()
