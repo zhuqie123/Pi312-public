@@ -470,6 +470,7 @@ export function createVaultSync({dir,date,getProfile=null}){
    const bodyParts=[
     `## 题干与材料\n\n${m.stem}`+(m.options?.length?'\n\n'+m.options.map((o,i)=>`- **${'ABCD'[i]}**. ${o}`).join('\n'):''),
     `## 作答对比\n\n- **我的错答**：${m.myAnswer||'—'}\n- **正确答案**：${m.rightAnswer||'—'}`,
+    ...(m.reason?['## 当时的判断依据\n\n'+m.reason]:[]),
     ...(m.trapNote?[`## 避坑边界\n\n> [!warning] ${m.cause||'错因'}\n> ${m.trapNote}`]:[]),
     ...(m.analysis?[`## 解析\n\n${m.analysis}`]:[]),
     ...(topicName?[`## 关联知识节点\n\n- [[${topicName}]]`]:[])

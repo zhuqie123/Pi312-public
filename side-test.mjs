@@ -84,18 +84,18 @@ try{
  const kitInfo=await req('harness/kit',{op:'inspect',uiContext:{canvas:'brain',summary:'3D 脑区模型（正在查看：海马）'}})
  assert.equal(kitInfo.skills.length,7)
  assert(kitInfo.skills.some(x=>x.name==='exam-grader'))
- assert.equal(kitInfo.contextBudget.totalEligibleTools,38)
+ assert.equal(kitInfo.contextBudget.totalEligibleTools,39)
  const admKit=await req('harness/kit',{op:'inspect',queryText:'我的院校最新招生要求'})
  assert(admKit.tools.some(t=>t.name==='track_admissions'))
  assert(!kitInfo.tools.some(t=>t.name==='track_admissions'))
  const admRecord=await req('admissions',{op:'save',school:'甲大学',program:'心理学',year:'2027',line:'330',minimum:'349',deadline:'2027-03-17'})
  assert.equal((await req('state')).admissions.rows[0].id,admRecord.id)
  await assert.rejects(req('admissions',{op:'save',...admRecord.rows[0],version:'stale'}),/已修改/)
- assert(kitInfo.tools.length<38&&kitInfo.deferredTools.length>0)
+ assert(kitInfo.tools.length<39&&kitInfo.deferredTools.length>0)
  const allKitTools=[...kitInfo.tools,...kitInfo.deferredTools]
  assert(allKitTools.some(x=>x.name==='query_kb_graph')&&allKitTools.some(x=>x.name==='read_kb_node')&&allKitTools.some(x=>x.name==='patch_kb_section')&&allKitTools.some(x=>x.name==='manage_mistakes')&&allKitTools.some(x=>x.name==='activate_tools')&&allKitTools.some(x=>x.name==='web_search')&&allKitTools.some(x=>x.name==='save_course_brief')&&allKitTools.some(x=>x.name==='load_course_brief')&&allKitTools.some(x=>x.name==='toggle_subject_module')&&allKitTools.some(x=>x.name==='analyze_uploaded_sources')&&allKitTools.some(x=>x.name==='compile_kb_from_sources')&&allKitTools.some(x=>x.name==='load_course_pack')&&allKitTools.some(x=>x.name==='save_course_pack')&&allKitTools.some(x=>x.name==='configure_exam_profile'))
  assert(kitInfo.contextBudget&&kitInfo.contextBudget.withinBudget===true&&kitInfo.contextBudget.installedCourses>=12)
- assert(kitInfo.assembledPreview.includes('HARNESS_MEMORY_PROTOCOL')&&kitInfo.assembledPreview.includes('讲授概念必做易混区分')&&kitInfo.assembledPreview.includes('exam-grader')&&kitInfo.assembledPreview.includes('3D 脑区模型（正在查看：海马）'))
+ assert(kitInfo.assembledPreview.includes('HARNESS_MEMORY_PROTOCOL')&&kitInfo.assembledPreview.includes('从学生思路讲课')&&kitInfo.assembledPreview.includes('exam-grader')&&kitInfo.assembledPreview.includes('3D 脑区模型（正在查看：海马）'))
  assert(kitInfo.diagnostic.profileGaps.length>=3)
  const qsApi=await req('questions',{limit:5})
  assert(Array.isArray(qsApi))
@@ -118,6 +118,7 @@ try{
  assert(!afterResolve.memorySystem.activated.allActivated.some(m=>m.id===mem1.item.id))
  assert.equal(afterResolve.memorySystem.activated.totalResolved,1)
  // Full multi-turn Agent Loop SSE test + Post-Turn Autonomous Memory Consolidation test
+ const lessons=[]
  let loopCalls=0,autoMemCalls=0,hintRequest
  const mockLLM=createServer(async(mreq,mres)=>{
   let body='';for await(const b of mreq)body+=b
@@ -138,6 +139,18 @@ try{
     memories:[{kind:'followup',subject:'实验心理学',tags:['混合设计','交互作用'],importance:2,content:'待复查 2×2 混合设计交互作用判别'}]
    })})
    sendChunk({},'stop')
+   return mres.end('data: [DONE]\n\n')
+  }
+  if(body.includes('教学验证')){
+   const req=JSON.parse(body)
+   lessons.push(req)
+   if(lessons.length===1){
+    sendChunk({role:'assistant',tool_calls:[{index:0,id:'teach1',type:'function',function:{name:'get_teaching_context',arguments:'{"k":0}'}}]})
+    sendChunk({},'tool_calls')
+   }else{
+    sendChunk({role:'assistant',content:'你做判断时，先看的是哪个条件？'})
+    sendChunk({},'stop')
+   }
    return mres.end('data: [DONE]\n\n')
   }
   if(body.includes('我今年 12 月 20 号考 312')){
@@ -220,6 +233,34 @@ try{
   const latestState=await req('state')
   assert.equal(latestState.desk.prefs.exam,'2026-12-20')
   assert.equal(latestState.desk.prefs.minutes,180)
+  const teach=async(message,uiContext,sessionId)=>{
+   const res=await fetch(url+'/harness/stream',{method:'POST',headers:{origin:url,'x-study':token,'content-type':'application/json'},
+    body:JSON.stringify({message,uiContext,sessionId,model:'mock-agent',key:'test-key',baseUrl:'http://127.0.0.1:'+mockLLM.address().port})})
+   const sse=await res.text()
+   assert(sse.includes('event: done'),sse.slice(-400))
+   return JSON.parse(sse.match(/event: session\ndata: (.*)/)[1]).session.id
+  }
+  await teach('教学验证：请讲讲这个概念',{canvas:'kb',k:0,teach:'concept'})
+  assert.equal(lessons.length,2)
+  assert(JSON.stringify(lessons[0].messages).includes('【概念课】'))
+  assert(JSON.stringify(lessons[0].messages).includes('先让学生找题眼'))
+  assert(lessons[1].messages.some(x=>x.role==='tool'&&JSON.stringify(x).includes('教学起点')))
+  assert(!lessons[0].tools.some(t=>t.function.name==='record_review'))
+  const ix=latestState.schedule.find(x=>x.k===0).q
+  const answer=latestState.bank[0][ix][2]
+  const tried=await req('attempt',{k:0,q:ix,pick:(answer+1)%3,conf:3,reason:'只根据分组数量作判断'})
+  const lessonId=await teach('教学验证：讲这道题',{canvas:'quiz',review:{kind:'builtin',id:tried.attemptId}})
+  const sent=JSON.stringify(lessons.at(-1).messages)
+  assert(sent.includes('【讲题课】')&&sent.includes('高信心答错')&&sent.includes('只根据分组数量作判断'))
+  await teach('我当时只注意组数',null,lessonId)
+  assert(JSON.stringify(lessons.at(-1).messages).includes('已提交作答'))
+  await teach('教学验证：讲讲这个概念',{canvas:'kb',k:1,teach:'concept'})
+  assert(!JSON.stringify(lessons.at(-1).messages).includes('只根据分组数量作判断'))
+  assert.equal((await req('state')).desk.list.find(t=>t.k===0).count,latestState.desk.list.find(t=>t.k===0).count+1)
+  const newlyWrong=(await req('state')).mistakes.items.find(m=>m.topicK===0&&m.sourceKind==='builtin')
+  assert.equal(newlyWrong.reason,'只根据分组数量作判断')
+  await req('mistakes',{op:'delete',id:newlyWrong.id})
+  console.log('个性化教学工具实调、跨轮题目关联、会话隔离与讲课不记通关通过')
  }finally{mockLLM.close()}
 
  // Persistent API & Model Config across restarts + endpoint isolation + masking + clear
@@ -486,7 +527,7 @@ try{
   assert.equal(kitLaw.skills.length,6)
   assert(!kitLaw.skills.some(x=>x.name==='neuro-anatomy'))
   assert.equal(kitLaw.contextBudget.gatedSkills,1)
-  assert.equal(kitLaw.contextBudget.totalEligibleTools,36)
+  assert.equal(kitLaw.contextBudget.totalEligibleTools,37)
   assert(kitLaw.tools.length<=15&&kitLaw.deferredTools.length>=15)
   assert(kitLaw.contextBudget.savedByToolRoutingChars>4500)
   const allLawTools=[...kitLaw.tools,...kitLaw.deferredTools]

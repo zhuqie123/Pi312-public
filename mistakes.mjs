@@ -31,6 +31,7 @@ function rowToItem(r){
   stem:r.stem||'',
   options:Array.isArray(options)?options:[],
   myAnswer:r.my_answer||'',
+  reason:r.reason||'',
   rightAnswer:r.right_answer||'',
   cause:r.cause||'',
   trapNote:r.trap_note||'',
@@ -72,6 +73,8 @@ export function createMistakeBook({db,all,run,date,getProfile=null}){
  );
  CREATE INDEX IF NOT EXISTS mb_status_due ON mistake_book(status,due_day);`)
 
+ if(!all('pragma table_info(mistake_book)').some(c=>c.name==='reason'))db.exec("alter table mistake_book add column reason text not null default ''")
+
  const getById=id=>{
   const r=all('select * from mistake_book where id=?',Number(id))[0]
   return r?rowToItem(r):null
@@ -86,6 +89,7 @@ export function createMistakeBook({db,all,run,date,getProfile=null}){
   const sourceKind=['manual','ocr','builtin','qbank','drill','chat'].includes(input.sourceKind)?input.sourceKind:'manual'
   const sourceLabel=String(input.sourceLabel||'').trim().slice(0,80)
   const options=Array.isArray(input.options)?input.options.map(x=>String(x||'').trim().slice(0,300)).filter(Boolean).slice(0,6):[]
+  const reason=input.reason==='直接作答'?'':String(input.reason||'').trim().slice(0,500)
   const myAnswer=String(input.myAnswer||'').trim().slice(0,500)
   const rightAnswer=String(input.rightAnswer||'').trim().slice(0,500)
   const cause=CAUSES.has(String(input.cause||''))?String(input.cause||''):''
@@ -99,7 +103,7 @@ export function createMistakeBook({db,all,run,date,getProfile=null}){
   if(existing){
    run(`update mistake_book set
     vault=?,subject=?,source_label=case when ?!='' then ? else source_label end,
-    my_answer=case when ?!='' then ? else my_answer end,
+    reason=?,my_answer=case when ?!='' then ? else my_answer end,
     right_answer=case when ?!='' then ? else right_answer end,
     cause=case when ?!='' then ? else cause end,
     trap_note=case when ?!='' then ? else trap_note end,
@@ -112,14 +116,14 @@ export function createMistakeBook({db,all,run,date,getProfile=null}){
     due_day=?,
     updated_at=?
     where id=?`,
-    vault,subject,sourceLabel,sourceLabel,myAnswer,myAnswer,rightAnswer,rightAnswer,
+    vault,subject,sourceLabel,sourceLabel,reason,myAnswer,myAnswer,rightAnswer,rightAnswer,
     cause,cause,trapNote,trapNote,analysis,analysis,topicK,highConf,nextDue,today,existing.id
    )
    return {...getById(existing.id),merged:true}
   }
-  const r=run(`insert into mistake_book(fingerprint,vault,subject,source_kind,source_label,stem,options_json,my_answer,right_answer,cause,trap_note,analysis,topic_k,high_conf,wrong_count,pass_streak,status,due_day,created_at,updated_at)
-   values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,0,'active',?,?,?)`,
-   fp,vault,subject,sourceKind,sourceLabel,stem,JSON.stringify(options),myAnswer,rightAnswer,cause,trapNote,analysis,topicK,highConf,nextDue,today,today
+  const r=run(`insert into mistake_book(fingerprint,vault,subject,source_kind,source_label,stem,options_json,my_answer,right_answer,cause,trap_note,analysis,topic_k,high_conf,wrong_count,pass_streak,status,due_day,created_at,updated_at,reason)
+   values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,0,'active',?,?,?,?)`,
+   fp,vault,subject,sourceKind,sourceLabel,stem,JSON.stringify(options),myAnswer,rightAnswer,cause,trapNote,analysis,topicK,highConf,nextDue,today,today,reason
   )
   return {...getById(Number(r.lastInsertRowid)),merged:false}
  }
@@ -168,8 +172,9 @@ export function createMistakeBook({db,all,run,date,getProfile=null}){
   return {deleted:Number(id)}
  }
 
- function list({vault='',subject='',cause='',status='active',query='',highConfOnly=false,dueOnly=false,limit=80}={}){
+ function list({vault='',subject='',cause='',topicK=null,status='active',query='',highConfOnly=false,dueOnly=false,limit=80}={}){
   const clauses=[],args=[]
+  if(Number.isInteger(topicK)){clauses.push('topic_k=?');args.push(topicK)}
   if(status&&status!=='all'){clauses.push('status=?');args.push(status)}
   if(vault&&vault!=='all'){clauses.push('vault=?');args.push(vault)}
   if(subject&&subject!=='全部'){clauses.push('subject=?');args.push(subject)}

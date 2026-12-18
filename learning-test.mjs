@@ -1,3 +1,4 @@
+import {loadAttempt} from './teaching.mjs'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {qbank} from './qbank.mjs'
@@ -12,7 +13,7 @@ const service=createLearning({db,all,run,date})
 const insert=(id,answer)=>run('insert into exam_questions values(?,?,?,?,?,?,?,?,?,?,?)',id,'测试卷',1,'多选','实验心理学','测试题','["A","B","C","D"]',answer,'','','[]')
 insert(1,'CA')
 const key=questionKey(qb.query()[0])
-const save=(request,pick,id=1,assisted=false)=>service.record({id,key,pick,request,assisted})
+const save=(request,pick,id=1,assisted=false)=>service.record({id,key,pick,request,assisted,reason:'我的真题判断依据'})
 const desk={list:[{k:3,count:0,due:date()},{k:4,count:1,due:date(),name:'测试复习'}]}
 const summary=()=>service.summary(desk,{todayPlan:{items:[{kind:'背诵',id:'c0-6',done:false}]}},{sources:[]})
 assert.deepEqual(summary().dueKs,[4])
@@ -22,6 +23,9 @@ for(const id of Object.keys(units))assert(catalog[id])
 assert.equal(save('a','B').correct,0)
 assert.equal(save('a','B').correct,0)
 assert.equal(summary().exams.attempts,1)
+const attemptRef={kind:'exam',id:save('a','B').id}
+assert.equal(loadAttempt(attemptRef,all).reason,'我的真题判断依据')
+assert.equal(loadAttempt(attemptRef,all).pick,'B')
 assert.equal(save('b','AC').pending,1)
 assert.equal(summary().dueExams,0)
 day++
@@ -40,5 +44,9 @@ assert.equal(service.record({id:8,key:questionKey(ungraded),pick:'AB',request:'f
 assert.equal(summary().waiting.length,1)
 assert.equal(summary().exams.independent,3)
 assert.equal(summary().exams.right,2)
+
+assert.equal(loadAttempt(attemptRef,all).pick,"B")
+run("update exam_questions set stem='已经被替换的题干'")
+assert.equal(loadAttempt(attemptRef,all),null)
 db.close()
 console.log('复测、到期、题库重建、未评分隔离、幂等写入、课程关联通过')

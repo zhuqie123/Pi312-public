@@ -1724,3 +1724,4 @@ input,select,textarea,.choice{background:rgba(255,255,255,.62);border:1px solid 
 .adm dd,.adm details p{margin:0;white-space:pre-wrap}
 .adm .adm-warning{background:var(--accent-tint);padding:10px 14px;border-radius:8px}
 @container (max-width:390px){.adm-grid,.adm dl{grid-template-columns:1fr}.adm dl{gap:6px}.adm dd{margin-bottom:8px}}
+.answer-reason{width:100%;margin:10px 0 6px;padding:9px 12px;font-size:13px;color:var(--ink);background:var(--soft);border:1px solid var(--edge);border-radius:10px}

@@ -82,7 +82,7 @@ function drillPanel(){
   const isMulti=!!drill.meta?.multi
   const answerOps=verdict
    ? box('已选 '+verdict.pick+' · '+(verdict.correct?(verdict.assisted?'提示后对':'正确'):'错误')+(verdict.reviewMessage?' · '+verdict.reviewMessage:'')+'\n'+verdict.solution+(verdict.due?'\n复测 '+verdict.due:''))+
-     '<div class="ui-actions">'+btn('重选范围','dr:reset','link')+btn('再来一题','dr:again','primary')+'</div>'
+     '<div class="ui-actions">'+btn('按我的思路讲','dr:teach','on')+btn('重选范围','dr:reset','link')+btn('再来一题','dr:again','primary')+'</div>'
    : isMulti
     ? '<div class="aig-ans-bar">'+
        '<div class="aig-pick-group">'+['A','B','C','D'].map(x=>btn((multiPicks.has(x)?'✓ ':'')+x,'dr:mtog:'+x,multiPicks.has(x)?'primary':'on')).join('')+'</div>'+
@@ -94,7 +94,7 @@ function drillPanel(){
       '</div>'
   return panel(
    '<div class="ui-head"><h3>'+esc(verdict?drill.scope:(isMulti?'多选（2–3 项）':'单选'))+'</h3>'+(verdict?'':btn('重选','dr:reset','link'))+'</div>'+
-   formatDrillBodyHtml(drill.body)+answerOps+
+   formatDrillBodyHtml(drill.body)+(verdict?'':thinkingField('drillWhy'))+answerOps+
    (verdict?'<p class="muted" style="margin:8px 0 0;font-size:12px">材料：'+esc(drill.refs)+'</p>':'')+boxStatus()
   )
  }
@@ -164,6 +164,7 @@ document.addEventListener('change',e=>{
 })
 async function drillAction(a){
  if(drillBusy)return
+ if(a==='dr:teach')return window.teachWithPi('请按我的思路讲这道 AI 模拟题。',currentReview())
  if(a==='dr:import'){
   const r=await api('paper-import',{year:$('#paperYear').value.trim(),rows:$('#paperRows').value})
   S=await api('state');kbQuestionsCache={};toast('已导入 '+r.n+' 道题');return render(2)
@@ -177,12 +178,15 @@ async function drillAction(a){
   return render(2)
  }
  if(a.startsWith('dr:mtog:')){
+  const why=$('#drillWhy')?.value||''
   const ch=a.slice(8)
   if(multiPicks.has(ch))multiPicks.delete(ch);else multiPicks.add(ch)
-  return render(2)
+  render(2);if($('#drillWhy'))$('#drillWhy').value=why
+  return
  }
  if(a==='dr:reset'){delete drillForm.mistakeId;drill=verdict=preview=null;multiPicks.clear();drillMessage='';return render(2)}
  drillBusy=true;drillMessage=''
+ const reason=$('#drillWhy')?.value||''
  const original=JSON.stringify(drillForm)
  try{
   if(a.startsWith('dr:retry:')){
@@ -203,11 +207,11 @@ async function drillAction(a){
   if((a.startsWith('dr:pick:')||a==='dr:mpick')&&!verdict){
    const pick=a==='dr:mpick'?[...multiPicks].sort().join(''):a.split(':')[2]
    if(a==='dr:mpick'&&(pick.length<2||pick.length>3)){drillMessage='请选 2–3 项';toast(drillMessage);return}
-   verdict=await api('drills',{op:'answer',id:drill.id,assisted:!!drill.assisted,pick,request:crypto.randomUUID()})
+   verdict=await api('drills',{op:'answer',id:drill.id,assisted:!!drill.assisted,pick,reason,request:crypto.randomUUID()})
    S=await api('state');kitCache=null;window.renderHarnessWelcome?.()
   }
  }catch(e){drillMessage=e.message;toast(e.message)}
- finally{drillBusy=false;if(view===2&&quizTab===6)render(2)}
+ finally{drillBusy=false;if(view===2&&quizTab===6){render(2);if(reason&&$('#drillWhy'))$('#drillWhy').value=reason}}
 }
 const specialSets=[
  [['皮亚杰','守恒任务','判断儿童能否理解外观变化前后的数量关系。','追问理由，区分猜对与理解可逆性。'],['斯金纳','操作性条件作用','考察行为后果如何影响后续行为频率。','负强化与惩罚如何区分？'],['洛夫特斯','误导信息效应','考察事后信息如何影响记忆报告。','报告变化能否直接证明原记忆消失？']],

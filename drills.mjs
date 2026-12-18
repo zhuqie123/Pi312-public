@@ -26,6 +26,7 @@ export function drills({db,all,run,date,tutor,searchAll,searchWeb=null,book}){
  CREATE TABLE IF NOT EXISTS practice_log(id INTEGER PRIMARY KEY,day TEXT,kind TEXT,scope TEXT,question TEXT,pick TEXT,correct INTEGER,due TEXT,request TEXT UNIQUE);`)
  if(!all('pragma table_info(practice_log)').some(c=>c.name==='assisted'))db.exec('alter table practice_log add column assisted integer')
  if(!all('pragma table_info(drills)').some(c=>c.name==='meta'))db.exec("alter table drills add column meta text not null default ''")
+ if(!all('pragma table_info(practice_log)').some(c=>c.name==='reason'))db.exec("alter table practice_log add column reason text not null default ''")
  const pendingPreviews=new Map()
  const parseMeta=raw=>{try{return raw?JSON.parse(raw):{}}catch{return {}}}
  const get=id=>all('select * from drills where id=?',id)[0]
@@ -116,10 +117,10 @@ export function drills({db,all,run,date,tutor,searchAll,searchWeb=null,book}){
   const rightKey=normalizeKey(q.solution.split(/\s+/)[0],isMulti)||q.solution[0]
   const correct=+(rightKey===normPick)
   const due=last?.due>date()?last.due:correct&&!p.assisted?'':date(1)
-  const recorded=run('insert or ignore into practice_log(day,kind,scope,question,pick,correct,due,request,assisted) values(?,?,?,?,?,?,?,?,?)',date(),'AI 模拟',q.scope,q.id,normPick,correct,due,p.request,+!!p.assisted)
+  const recorded=run('insert or ignore into practice_log(day,kind,scope,question,pick,correct,due,request,assisted,reason) values(?,?,?,?,?,?,?,?,?,?)',date(),'AI 模拟',q.scope,q.id,normPick,correct,due,p.request,+!!p.assisted,String(p.reason||'').trim().slice(0,500))
   const r=all('select * from practice_log where request=?',p.request)[0]
   if(r.question!==q.id||r.pick!==normPick)throw Error('作答记录冲突')
-  return {recorded:!!recorded.changes,firstAttempt:!last,solution:q.solution,assisted:!!r.assisted,correct:r.correct,due:r.due,pick:r.pick,multi:isMulti}
+  return {attemptId:r.id,recorded:!!recorded.changes,firstAttempt:!last,solution:q.solution,assisted:!!r.assisted,correct:r.correct,due:r.due,pick:r.pick,multi:isMulti}
  }
 
  function annotate(calendar,learning,desk){

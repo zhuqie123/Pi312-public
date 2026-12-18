@@ -528,7 +528,7 @@ function graph(){
  $('#chart').innerHTML=[40,50,60,70,80,90].map(x=>`<path stroke="#d4e0ee" d="M42 ${y(x)}H325"/><text x="10" y="${y(x)+5}">${x}</text>`).join('')+[[60,a,'#4b74a6','甲'],[65,b,'#c6853c','乙']].map(([v,w,c,l],i)=>`<g fill="${c}"><path d="M65 ${y(v)}L305 ${y(w)}" stroke="${c}" stroke-width="3" stroke-dasharray="${i?'7 4':'none'}"/><circle cx="65" cy="${y(v)}" r="5"/><circle cx="305" cy="${y(w)}" r="5"/><text x="323" y="${y(w)+5+(Math.abs(a-b)<6?(i?10:-10):0)}">${l}</text></g>`).join('')+'<text x="46" y="239">前测</text><text x="286" y="239">后测</text>'
 }
 
-let pick=-1,hint=false,q,done=false
+let pick=-1,hint=false,q,done=false,builtinAttemptId=null
 function questionMenu(){
  const subject=i=>i<3?'实验设计专题':S.cards[i-3].subject
  const linkedCards=(S.qbank?.cardsForMcq?.[k]||[]).map(id=>item(id)).filter(Boolean)
@@ -536,11 +536,11 @@ function questionMenu(){
   (linkedCards.length?'<div class="kb-link-strip"><small>关联知识库：</small>'+linkedCards.map(c=>btn(esc(c.name),'read'+c.k,'kb-chip')).join('')+'</div>':'')
 }
 function quizPanel(){
- pick=-1;hint=false;done=false;q=current().q
+ pick=-1;hint=false;done=false;builtinAttemptId=null;q=current().q
  const [t,o]=S.bank[k][q]
  return questionMenu()+panel('<h2>'+t+'</h2>'+o.split('|').map((x,i)=>btn('<b>'+'ABC'[i]+'</b>'+x,'p'+i,'choice')).join('')+
   '<div id="hint">'+btn('看线索','hint','on')+btn('问 Pi 要提示','askHint','link')+'</div>'+
-  '<input id="why" placeholder="选填：记一句你的判断依据（答对可直接提交）">'+
+  '<input id="why" placeholder="选填：你依据哪个条件做的判断？">'+
   row('<select id="conf" class="inline-select"><option value="2">不太确定</option><option value="1">猜的</option><option value="3">很有把握</option></select>'+btn('提交作答','submit','primary'))+
   '<div id="feedback"></div>')
 }
@@ -588,7 +588,7 @@ function getUiContext(){
  if(view===11)return {canvas:'calendar',day:planDate(),summary:'学习日历（当前选中日期：'+planDate()+'）'}
  if(view===5){
   const t=item(kbId)
-  return {canvas:'kb',k:kbId,summary:'知识库树（当前查看：'+(kbView==='card'&&t?t.subject+' / '+t.name:kbView)+'）'}
+  return {canvas:'kb',k:kbView==='card'?kbId:undefined,summary:'知识库树（当前查看：'+(kbView==='card'&&t?t.subject+' / '+t.name:kbView)+'）'}
  }
  if(view===2)return {canvas:'quiz',summary:'刷题与模拟阅卷（'+['内置精练：'+S.names[k],'真题与模考题库','闭卷与模拟阅卷：'+(typeof activeExamQ!=='undefined'&&activeExamQ?activeExamQ.source+' #'+activeExamQ.qnum:(item(focusId)?.name||'')),'错题本','选择范围','筛选真题','AI 模拟题 · '+(drill?.scope||drillForm.text||item(drillForm.k)?.name||'选择范围')][quizTab]+'）'}
  return null
@@ -908,15 +908,13 @@ document.onclick=async e=>{
   el.disabled=true
   try{
    const res=await api('attempt',{k,q,pick,conf,hint,reason})
-   done=true;$('#hint').hidden=true;S=await api('state');kitCache=null;window.renderHarnessWelcome?.();let [t,o,correct,why]=S.bank[k][q]
-   $('#feedback').innerHTML='<div class="box '+(res.ok?'brain-ok':'brain-err')+'">'+(res.ok?(hint?'提示后答对':'✓ 独立答对'):conf===3?'✕ 高信心错误，建议重点复盘':'✕ 答错了，看下解析')+' · 正确答案 '+'ABC'[correct]+'</div>'+box(why+'\n下次复习：'+res.due)+row(btn('下一题 →','q'+k,'primary')+btn('问 Pi 解析','review0','on')+btn('闭卷迁移练','deep'+k))+(res.ok?'':diagnosis(S.events[0]))
+   builtinAttemptId=res.attemptId;done=true;$('#hint').hidden=true;S=await api('state');kitCache=null;window.renderHarnessWelcome?.();let [t,o,correct,why]=S.bank[k][q]
+   $('#feedback').innerHTML='<div class="box '+(res.ok?'brain-ok':'brain-err')+'">'+(res.ok?(hint?'提示后答对':'✓ 独立答对'):conf===3?'✕ 高信心错误，建议重点复盘':'✕ 答错了，看下解析')+' · 正确答案 '+'ABC'[correct]+'</div>'+box(why+'\n下次复习：'+res.due)+row(btn('下一题 →','q'+k,'primary')+btn('按我的思路讲','review0','on')+btn('闭卷迁移练','deep'+k))+(res.ok?'':diagnosis(S.events[0]))
    $('#why').disabled=true;$('#conf').disabled=true
   }catch(e){el.disabled=false;throw e}
  }
  if(a.startsWith('review')){
-  const ev=S.events[i],[t,o,c,why]=S.bank[ev.k][ev.q]
-  window.sendToHarness?.('请分析我这道错题（'+S.names[ev.k]+'）：\n题干：'+t+'\n我的选择：'+o.split('|')[ev.pick]+'，正确答案：'+o.split('|')[c]+'\n请指出我的错因类型并帮我区分易混概念。')
-  return
+  return window.teachWithPi('请按照我的作答思路讲这道题。',currentReview())
  }
  if(a==='export'){const r=await api('export');$('#path').innerHTML=box('已生成三页快照，仓库位置：\n'+r.folder)}
 }

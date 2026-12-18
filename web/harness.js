@@ -176,7 +176,7 @@
             title:curCard?curCard.name:vm.name,
             body:'',
             chips:curCard?[
-              ['易混精讲','请精讲「'+curCard.name+'」，点出 1–2 个最易混淆概念的分界线与最小差异考场例句，并联动真题。'],
+              ['按我的进度讲','请讲讲「'+curCard.name+'」，从我最可能卡住的一步开始，讲完让我自己试。'],
               ['闭卷抽背','围绕「'+curCard.name+'」先提 1 个闭卷开放问题，不要剧透答案。'],
               ['找关联真题','请检索与「'+curCard.name+'」最相关的真题与易混知识点，并用 link_knowledge 建立题目双链。']
             ]:[
@@ -431,7 +431,7 @@
     return true
   }
 
-  async function sendMessage(textOverride, help=null) {
+  async function sendMessage(textOverride, help=null, teaching=null) {
     if (streaming) {
       if(textOverride!==undefined)return toast('请等待当前回复结束')
       if (activeRunId) {
@@ -459,14 +459,14 @@
       return
     }
 
-    if(!help&&textOverride===undefined&&!search&&/提示|线索|这道?题怎么|怎么做|思路|卡住|不会做/.test(raw)){
+    if(!help&&!teaching&&!search&&/提示|线索|第\s*\d+\s*题|这(?:道|个)?题|怎么做|怎么选|思路|卡住|不会做|讲题|选项|解析|我选|为什么|答案|帮我做|怎么解|选[Ａ-ＦA-F]|讲一下|讲解一下|怎么判断|给我讲讲/.test(raw)&&!/模拟阅卷|批改|复盘错题/.test(raw)){
       help=currentExercise()
     }
     // While focused, mirror this answer beside the exercise without leaving full screen.
     let inline
     if(help?.button&&fsPane==='canvas'){
-      const row=help.button.closest('#hint,.eq-ops,.kb-q-ops,.row')
-      inline=row.nextElementSibling
+      const row=help.button.closest('#hint,.eq-ops,.kb-q-ops,.row,.aig-ans-bar')||help.button
+      inline=row?.nextElementSibling
       if(!inline?.matches('.inline-hint')){
         inline=document.createElement('div')
         inline.className='inline-hint'
@@ -512,7 +512,7 @@
           model: cfg.model,
           baseUrl: cfg.baseUrl,
           mentionedKs: sendMentionKs,
-          uiContext: help ? {canvas:'quiz',hintBody:help.body} : window.getUiContext?.() || null
+          uiContext: help ? {canvas:'quiz',hintBody:help.body} : teaching || (view===2?{...window.getUiContext(),review:currentReview()}:window.getUiContext?.()||null)
         })
       })
       if (!res.ok) throw new Error('请求失败 (' + res.status + ')')
@@ -950,6 +950,12 @@
     if(!exercise)return
     const label=exercise.label||exercise.body.split('\n')[0].slice(0,22)
     return sendMessage('「'+label+'」请给我一条线索，先不揭晓答案。',{...exercise,button})
+  }
+  window.teachWithPi = (prompt,review,k,mode=review?'question':'concept') => {
+    if(!review&&k==null)return toast('请先完成作答')
+    if(!window.hasModelKey?.()){showSettings();return toast('请先在设置中填写模型密钥')}
+    if(fsPane==='canvas')window.setFullscreenPane?.('')
+    return sendMessage(prompt,null,{...window.getUiContext(),teach:mode,review,k})
   }
   window.sendToHarness = prompt => {
     if ($('#hShell').classList.contains('fs-canvas')) window.setFullscreenPane?.('')

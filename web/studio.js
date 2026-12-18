@@ -466,7 +466,7 @@ function kbDocumentHtml(){
    btn(kbMdEdit?'取消':'编辑','kbMdToggle',kbMdEdit?'on':'secondary')+
    btn('抽背','train'+t.k,'primary')+
    btn('测变式','kbVar:'+t.k,'on')+
-   btn('AI 辨析','piOral'+t.k,'link')+
+   btn('按我的进度讲','piOral'+t.k,'link')+
   '</div></div>'+
   (kbMdEdit
    ? '<div class="kb-md-editor">'+
@@ -580,6 +580,27 @@ function beginExamGrading(q){
 function paperHint(question){
  return {label:'第 '+question.qnum+' 题',body:[question.stem,...(question.options||[])].join('\n'),mark:()=>{eqAssisted[question.id]=true}}
 }
+function visibleExamQuestion(){
+ const page=$('#page').getBoundingClientRect()
+ const visible=[...document.querySelectorAll('.eq-card')].map(el=>{
+  const box=el.getBoundingClientRect()
+  return {id:+el.dataset.question,height:Math.min(page.bottom,box.bottom)-Math.max(page.top,box.top)}
+ }).filter(x=>x.height>0).sort((a,b)=>b.height-a.height)
+ return visible.length?findExamQById(visible[0].id):null
+}
+function currentReview(){
+ if(view!==2)return null
+ if(quizTab===0&&done&&builtinAttemptId)return {kind:'builtin',id:builtinAttemptId}
+ if(quizTab===1){
+  const id=eqResult[visibleExamQuestion()?.id]?.id
+  if(id)return {kind:'exam',id}
+ }
+ if(quizTab===6&&verdict?.attemptId)return {kind:'drill',id:verdict.attemptId}
+ return null
+}
+function thinkingField(id){
+ return '<input class="answer-reason" id="'+id+'" maxlength="500" aria-label="判断依据（选填）" placeholder="选填：你依据哪个条件做的判断？">'
+}
 function currentExercise(){
  if(view!==2)return null
  if(quizTab===0&&!done){
@@ -587,13 +608,8 @@ function currentExercise(){
   return {label:S.names[k],body:stem+'\n'+choices.split('|').map((x,i)=>'ABC'[i]+'. '+x).join('\n'),mark:()=>{hint=true}}
  }
  if(quizTab===1){
-  const page=$('#page').getBoundingClientRect()
-  const visible=[...document.querySelectorAll('.eq-card')].map(el=>{
-   const box=el.getBoundingClientRect()
-   return {id:+el.dataset.question,height:Math.min(page.bottom,box.bottom)-Math.max(page.top,box.top)}
-  }).filter(x=>x.height>0&&!eqRevealed[x.id]).sort((a,b)=>b.height-a.height)
-  const current=visible.length&&findExamQById(visible[0].id)
-  if(current)return paperHint(current)
+  const current=visibleExamQuestion()
+  if(current&&!eqRevealed[current.id])return paperHint(current)
  }
  if(quizTab===2&&!revealed&&task.trim())return {body:task,mark:()=>{clue=true}}
  if(quizTab===6&&drill&&!verdict){
@@ -622,10 +638,11 @@ function examBankListHtml(){
     const stClass=shown&&q.answer?(q.answer.includes(letter)?' is-right':on?' is-wrong':''):''
     return '<button type="button" class="eq-opt'+(on?' on':'')+stClass+'" data-do="eqpick:'+q.id+':'+letter+'">'+esc(op)+'</button>'
    }).join('')+'</div>':'')+
+   (isObj&&!shown?thinkingField('examWhy'+q.id):'')+
    '<div class="eq-ops">'+
     (isObj?(shown?'<small>'+esc(eqResult[q.id]?.correct==null?'已保存 · 待核对':(isCorrect?'答对 · ':'参考答案 ')+q.answer)+'</small>':btn(q.answer?'核对答案':'保存作答 · 暂无答案','eqcheck:'+q.id,'on')):'')+
     (!isObj?btn('按 312 规则模拟阅卷 →','eqgrade:'+q.id,'primary'):'')+
-    btn(shown?'问 Pi 解析':'问 Pi 要提示','eqpi:'+q.id,'')+
+    btn(shown?'按我的思路讲':'问 Pi 要提示','eqpi:'+q.id,'')+
    '</div>'+
    (shown&&(q.explanation||q.answer)?'<div class="box eq-exp"><b>参考答案：</b>'+esc(q.answer)+(q.explanation?'\n<b>解析：</b>'+esc(q.explanation):'')+'</div>':'')+
    (!isObj&&q.rubric?'<details class="eq-rub"><summary>查看原卷参考答案与评分细则</summary>'+box(q.rubric)+'</details>':'')+
@@ -661,7 +678,7 @@ function studioPanel(){
    '<div class="studio-prompt"><textarea id="task" aria-label="题目">'+esc(task)+'</textarea></div>'+
    (clue?box(level===3?'提示：尝试换一个条件，原来的结论还成立吗？':'提示：先说这个概念关注什么，再说明如何区分相邻概念。'):'')+
    '<textarea id="response" class="studio-answer" placeholder="先合上书按采分点规范写出你的答案（建议分点编号、关键词放句首）…">'+esc(response)+'</textarea>'+
-   row('<div class="row">'+(focusId<0?btn('交给 Pi 阅卷','piGrade','primary'):btn('模拟阅卷','coach3','primary'))+btn(revealed?'已展开参考/评分细则':'核对参考要点','reveal','')+(revealed?'':btn('看线索','clue','')+btn('问 Pi 要提示','askHint','link'))+'</div><div class="row">'+btn('语音输入','dictate')+btn('拍题 / 识图','photoAnswer')+'</div>')+
+   row('<div class="row">'+(focusId<0?btn('交给 Pi 阅卷','piGrade','primary'):btn('模拟阅卷','coach3','primary'))+btn('按原答讲','teachWritten','on')+btn(revealed?'已展开参考/评分细则':'核对参考要点','reveal','')+(revealed?'':btn('看线索','clue','')+btn('问 Pi 要提示','askHint','link'))+'</div><div class="row">'+btn('语音输入','dictate')+btn('拍题 / 识图','photoAnswer')+'</div>')+
    '<input hidden id="picture" type="file" accept="image/jpeg,image/png">'+
    (revealed?box((variant?'复核答案':activeExamQ?.rubric?'原卷参考答案与评分标准':'参考要点')+'\n'+taskSource):'')+
    (feedback?'<div class="answer">'+esc(feedback)+'</div><div class="row" style="margin-top:8px">'+btn('✍️ 针对漏分点在原答后补写修正','rewriteMiss','on')+'</div>':'')+
@@ -747,6 +764,7 @@ function mistakeBookPage(embedded=false){
     '<div class="mb-body">'+
      box(m.stem+(m.options?.length?'\n'+m.options.map((o,idx)=>'ABCD'[idx]+'. '+o).join('\n'):''))+
      '<div class="mb-ans-grid"><div><small>我的错答</small><b>'+esc(m.myAnswer||'—')+'</b></div><div><small>正确答案</small><b>'+esc(m.rightAnswer||'—')+'</b></div></div>'+
+     (m.reason?'<p><small>当时的判断依据</small> '+esc(m.reason)+'</p>':'')+
      (m.trapNote?'<div class="mb-trap"><small>避坑边界</small>'+esc(m.trapNote)+'</div>':'')+
      (m.analysis?'<details class="mb-ana"><summary>解析</summary>'+box(m.analysis)+'</details>':'')+
      '<div class="mb-ops">'+
@@ -888,7 +906,7 @@ async function studioClick(a,i){
   const m=(S?.mistakes?.items||[]).find(x=>x.id===Number(arg))
   if(!m)return toast('找不到该错题')
   if(cmd==='diag'){
-   return window.sendToHarness?.(`请加载 error-clinic，诊断我的错题 #${m.id}（${m.subject}）：\n题干：${m.stem.slice(0,500)}\n我的错答：${m.myAnswer||'未填'}\n正确答案：${m.rightAnswer||'未填'}\n请先点出我为何误选及一句话避坑边界，然后调用 manage_mistakes(op:"update", id:${m.id}, cause:..., trapNote:...) 写回错题本；若属高信心错或顽固误区请同步写入长期记忆。`)
+   return window.sendToHarness?.(`请加载 error-clinic，诊断我的错题 #${m.id}（${m.subject}）：\n题干：${m.stem.slice(0,500)}\n选项：${(m.options||[]).join(' / ')}\n我的错答：${m.myAnswer||'未填'}\n当时的判断依据：${m.reason||'未填'}\n正确答案：${m.rightAnswer||'未填'}\n请先沿着作答定位分岔。没有依据时问我当时怎么想的。确认后调用 manage_mistakes(op:"update", id:${m.id}, cause:..., trapNote:...) 写回错题本。`)
   }
   if(cmd==='var'){
    if(typeof selectAigTrack==='function')selectAigTrack(m.vault||'major')
@@ -1050,12 +1068,18 @@ async function studioClick(a,i){
   if(!current)return toast('请重新打开题目')
   eqPosting=true
   try{
-   const result=await api('exam-attempt',{id:+qid,key:current.key,pick:eqPicks[qid],request:crypto.randomUUID(),assisted:!!eqAssisted[qid]})
+   const result=await api('exam-attempt',{id:+qid,key:current.key,pick:eqPicks[qid],reason:$('#examWhy'+qid)?.value,request:crypto.randomUUID(),assisted:!!eqAssisted[qid]})
    eqResult[qid]=result;eqRevealed[qid]=true
    S=await api('state');kitCache=null;window.renderHarnessWelcome?.()
    toast(result.correct==null?'已保存到错题本的待核对区，不计正确率':result.pending?'已加入错题本 · '+result.due+' 再练':'已记录本次作答')
   }finally{eqPosting=false}
-  const host=$('#eqListHost');if(host)host.innerHTML=examBankListHtml()
+  const card=$('[data-question="'+Number(qid)+'"]')
+  if(card){
+   const template=document.createElement('template')
+   template.innerHTML=examBankListHtml()
+   const replacement=template.content.querySelector('[data-question="'+Number(qid)+'"]')
+   if(replacement)card.replaceWith(replacement)
+  }
   return
  }
  if(a.startsWith('eqgrade:')){
@@ -1067,13 +1091,21 @@ async function studioClick(a,i){
   const q=findExamQById(a.slice(5))
   if(!q)return
   if(!eqRevealed[q.id])return window.askForHint(paperHint(q),document.querySelector('[data-do="eqpi:'+q.id+'"]'))
-  const body=[`[${q.source} · ${q.qtype} #${q.qnum} · ${q.subject}]`,q.stem,q.options?.length?q.options.join('\n'):'',eqRevealed[q.id]&&q.answer?'参考答案：'+q.answer.slice(0,400):''].filter(Boolean).join('\n')
-  window.openPiContext?.({id:'eq:'+q.id,label:q.source+' #'+q.qnum,draft:'请帮我讲评这道 312 考题，先定位对应知识点，并刻意把最容易混淆的相邻概念做出边界区分：\n\n'+body})
-  return
+  const id=eqResult[q.id]?.id
+  if(!id)return toast('请先提交这道题的作答')
+  return window.teachWithPi('请沿着我的思路讲评「'+q.source+'」第 '+q.qnum+' 题。',{kind:'exam',id})
  }
  if(a==='saveRaw'){
   if(!response.trim())return toast('请先作答')
   await api('drills',{op:'raw',id:activeExamQ.id,response,request:crypto.randomUUID()});S=await api('state');return toast('原答已保存，已写入学习日历')
+ }
+ if(a==='teachWritten'){
+  if(!response.trim())return toast('先写下你已经想到的一步，卡住时也可以先要线索')
+  if(!window.hasModelKey?.())return showSettings()
+  const prompt='请按我的原答讲这道题，从第一处需要改进的判断开始，先不打分。\n【题目】\n'+task+'\n【我的作答】\n'+response
+  if(prompt.length>4000)return toast('题目与原答合计超过对话长度，请选取一小问和对应原答')
+  clue=true
+  return window.teachWithPi(prompt,null,focusId,'question')
  }
  if(a==='piGrade'){
   if(!response.trim())return toast('请先写出你的作答内容再提交模拟阅卷')
@@ -1093,9 +1125,7 @@ async function studioClick(a,i){
  }
  if(a.startsWith('wfilt:')){wrongFilter=a.slice(6);return render(2)}
  if(a.startsWith('piOral')){
-  const t=item(i),c=S.cards[i-3]
-  window.openPiContext?.({id:'card:'+i,label:'抽背 · '+t.name,body:[t.subject,t.name,t.level,c?.body||t.answer,c?.trap,c?.recall||t.prompt].filter(Boolean).join('\n'),draft:'请围绕「'+t.name+'」'+(t.prompt?'（'+t.prompt+'）':'')+'先做 1 个不泄底的抽背提问，并准备在我回答后刻意帮我区分相邻易混淆概念。'})
-  return
+  return window.teachWithPi('请按我的进度讲讲「'+item(i).name+'」，让我试着用它做题。',null,i)
  }
  if(a==='kbAiCompile'){
   const vm=activeKbVaultMeta()

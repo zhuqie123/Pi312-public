@@ -22,7 +22,8 @@ export function createLearning({db,run,all,date}){
  source TEXT NOT NULL,qnum INTEGER,subject TEXT,qtype TEXT,pick TEXT,correct INTEGER,
  pending INTEGER,due TEXT,assisted INTEGER,request TEXT UNIQUE NOT NULL);
  CREATE INDEX IF NOT EXISTS exam_by_item ON exam_evidence(fingerprint,id)`)
- function record({id,key,pick,request,assisted=false}){
+ if(!all('pragma table_info(exam_evidence)').some(c=>c.name==='reason'))db.exec("alter table exam_evidence add column reason text not null default ''")
+ function record({id,key,pick,request,assisted=false,reason=''}){
   if(typeof request!=='string'||!request||request.length>100)throw Error('请重新提交')
   const q=all('select * from exam_questions where id=?',id)[0]
   if(!q||questionKey(q)!==key)throw Error('题库已更新，请刷新后重新作答')
@@ -38,8 +39,8 @@ export function createLearning({db,run,all,date}){
   const ok=choice===answer
   const pending=!!answer&&(!ok||assisted||Boolean(last?.pending&&last.due>date()))
   const due=pending?(last?.pending&&last.due>date()?last.due:date(1)):''
-  const r=run('insert into exam_evidence(fingerprint,day,source,qnum,subject,qtype,pick,correct,pending,due,assisted,request) values(?,?,?,?,?,?,?,?,?,?,?,?)',
-   key,date(),q.source,q.qnum,q.subject,q.qtype,choice,answer?+ok:null,+pending,due,+!!assisted,request)
+  const r=run('insert into exam_evidence(fingerprint,day,source,qnum,subject,qtype,pick,correct,pending,due,assisted,request,reason) values(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+   key,date(),q.source,q.qnum,q.subject,q.qtype,choice,answer?+ok:null,+pending,due,+!!assisted,request,String(reason||'').trim().slice(0,500))
   return all('select * from exam_evidence where id=?',r.lastInsertRowid)[0]
  }
  function summary(desk,calendar,bankSummary){

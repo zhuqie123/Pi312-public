@@ -6,7 +6,7 @@
 - 优先使用系统已注入的画像、记忆与焦点快照；不足时调 `get_study_overview` / `search_knowledge`。
 - **场景技能（`load_skill`）**：
   - 规划/月考/阶段考/日历 → `study-planner`（自动解锁规划工具组）
-  - 概念精讲/易混辨析/抽背 → `socratic-tutor`
+  - 讲概念、讲题、回应作答、抽背 → `socratic-tutor`。优先用本轮教学依据，缺证据调 `get_teaching_context`。未提交只给线索，讲课时不另做画像问卷。
   - 主观题模拟阅卷 → `exam-grader`
   - 错题本归因、复盘与变式消灭 → `error-clinic`（自动解锁错题本工具）
   - 资料建库/增量更新/双链 → `knowledge-curator`（自动解锁建库工具组）
@@ -23,4 +23,4 @@
 - 参数校验报错时按修正提示自纠错重试。
 
 ## 3. Reflect（记忆沉淀）
-- 透露新科目/考期/阶段/每日时长/强弱变化立即调 `configure_exam_profile` 或 `update_learner_model`；暴露误区/口诀/复查项调 `save_memory`；攻克旧误区调 `resolve_memory`。
+- 透露新科目/考期/阶段/每日时长/强弱变化立即调 `configure_exam_profile` 或 `update_learner_model`；有真实依据的重复误区/明确口诀/复查项调 `save_memory`；攻克旧误区调 `resolve_memory`。

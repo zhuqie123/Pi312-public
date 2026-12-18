@@ -1,3 +1,4 @@
+import {loadAttempt} from './teaching.mjs'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {drills} from './drills.mjs'
@@ -22,8 +23,13 @@ await assert.rejects(handle({...scope,op:'create',key:'fake'}))
 const q=await handle({...scope,op:'create',approved:pre.refs,key:'fake'})
 assert.ok(!q.solution)
 assert.equal(q.meta.topicK,1)
-const answer=(pick,request)=>handle({op:'answer',id:q.id,pick,request})
-assert.equal((await answer('B','first')).recorded,true)
+const answer=(pick,request)=>handle({op:'answer',id:q.id,pick,request,reason:'依据实验条件'})
+const firstTry=await answer('B','first')
+assert.equal(firstTry.recorded,true)
+const evidence=loadAttempt({kind:'drill',id:firstTry.attemptId},all)
+assert.equal(evidence.reason,'依据实验条件')
+assert.equal(evidence.pick,'B')
+assert.equal(evidence.k,1)
 assert.equal((await answer('B','first')).recorded,false)
 assert.ok((await answer('A','second')).due)
 const cal={activity:{}},l={next:[]}

@@ -1,3 +1,4 @@
+import {teachingEvidence} from './teaching.mjs'
 import {createAdmissions} from './admissions.mjs'
 import {searchWeb,bibliography} from './network.mjs'
 import {drills} from './drills.mjs'
@@ -146,7 +147,7 @@ function attempt({k,q,pick,conf,hint,reason}){
  db.exec('begin')
  try{
  const due=book.review(k,!ok?1:hint||conf===1?2:3,1,{high:!ok&&conf===3,ok,hint:!!hint,q,reason:String(reason||'').slice(0,800)})
- run('insert into events(k,q,pick,conf,hint,reason,day,due,streak) values(?,?,?,?,?,?,?,?,?)',k,q,pick,conf,+!!hint,String(reason||'').slice(0,800),date(),due,streak)
+ const event=run('insert into events(k,q,pick,conf,hint,reason,day,due,streak) values(?,?,?,?,?,?,?,?,?)',k,q,pick,conf,+!!hint,String(reason||'').slice(0,800),date(),due,streak)
  db.exec('commit')
  if(ok){
   const topic=book.dashboard([]).list.find(x=>x.k===k)
@@ -159,13 +160,13 @@ function attempt({k,q,pick,conf,hint,reason}){
    const subj=k>=3&&cards[k-3]?cards[k-3].subject:'实验心理学'
    const rec=mistakes.record({
     fingerprint:`builtin:${k}:${q}`,sourceKind:'builtin',sourceLabel:'内置题 · '+names[k],
-    subject:subj,stem,options:optsArr,myAnswer:optsArr[pick]||String(pick),
+    subject:subj,stem,reason,options:optsArr,myAnswer:optsArr[pick]||String(pick),
     rightAnswer:optsArr[ansIdx]||String(ansIdx),analysis:why,topicK:k,highConf:conf===3
    })
    syncMistakeToVault(rec)
   }catch{}
  }
- return {due,ok}
+ return {due,ok,attemptId:Number(event.lastInsertRowid)}
  }catch(e){if(db.isTransaction)db.exec('rollback');throw e}
 }
 async function ingest(name,buf){
@@ -383,7 +384,7 @@ const api=async(req,buf)=>{
      const node=book.dashboard([]).list.find(t=>t.k===m.topicK)
      const sub=node?.subject||(v==='foreign'?(m.subTrack==='en2'?'英语二':'英语一'):v==='politics'?'政治':(dq.scope.split(' · ')[0]||'专业课'))
      const rec=mistakes.record({
-      fingerprint:`drill:${dq.id}`,sourceKind:'drill',sourceLabel:'AI 模拟 · '+dq.scope,
+      fingerprint:`drill:${dq.id}`,sourceKind:'drill',reason:p.reason,sourceLabel:'AI 模拟 · '+dq.scope,
       vault:v,subject:sub,topicK:node?.k,stem:dq.body,myAnswer:res.pick,rightAnswer:String(res.solution||'').split(/\s+/)[0],
       analysis:res.solution||''
      })
@@ -402,7 +403,7 @@ const api=async(req,buf)=>{
     if(eq){
      const ks=JSON.parse(eq.kb_ks)
      const rec=mistakes.record({
-      fingerprint:`qbank:${eq.id}`,sourceKind:'qbank',sourceLabel:`${eq.source} #${eq.qnum}`,
+      fingerprint:`qbank:${eq.id}`,sourceKind:'qbank',reason:res.reason,sourceLabel:`${eq.source} #${eq.qnum}`,
       subject:eq.subject||'',stem:eq.stem,options:JSON.parse(eq.options),topicK:ks.length===1?ks[0]:undefined,
       myAnswer:p.pick||'',rightAnswer:eq.answer||'',analysis:eq.explanation||''
      })
@@ -476,6 +477,10 @@ const api=async(req,buf)=>{
 
  const t=state().desk.list.find(t=>t.k===p.k)
  const context=t&&p.context?{考点:t.name,目标:t.level,状态:t.status,下次复习:t.due,近期表现:book.rows('review').filter(e=>e.k===p.k).slice(0,3).map(e=>[e.day,e.level,e.rating,e.detail.cause||'',e.detail.high||false])}:null
+ if(context&&['带学','精讲','错因'].includes(p.mode)){
+  const kit=agentHarness.kit
+  context.教学依据=teachingEvidence({topic:t,profile:kit.readDoc('profile'),learner:kit.readDoc('learnerState'),wrong:mistakes.list({topicK:t.k,limit:2}),mode:p.mode==='精讲'?'concept':'question'})
+ }
  if(context&&p.mode!=='制卡')refs.unshift(t.k>=1000?{name:t.name,loc:t.source,body:t.answer}:t.k<3?{name:t.name,loc:'实验设计专题',body:notes[t.k]}:rows312[t.k-3])
  if(!refs.length)throw Error('请先检索并选择资料')
  const result=await tutor({context,mode:p.mode,model:p.model,baseUrl:p.baseUrl,question:p.question.slice(0,4000),key:p.key,history:p.history.slice(-6),refs})
