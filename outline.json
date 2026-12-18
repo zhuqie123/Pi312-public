@@ -1,0 +1,235 @@
+[
+  {
+    "name": "普通心理学",
+    "chapters": [
+      {
+        "name": "研究方法",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "感觉与知觉",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "注意",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "能力与个体差异",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "思维与语言",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "学习与记忆",
+        "page": 1,
+        "sections": [
+          "长时记忆"
+        ]
+      },
+      {
+        "name": "动机与情绪",
+        "page": 1,
+        "sections": []
+      }
+    ]
+  },
+  {
+    "name": "发展心理学",
+    "chapters": [
+      {
+        "name": "发展研究方法",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "婴幼儿发展",
+        "page": 1,
+        "sections": [
+          "幼儿认知"
+        ]
+      },
+      {
+        "name": "儿童发展",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "青少年发展",
+        "page": 1,
+        "sections": [
+          "人格与社会性"
+        ]
+      },
+      {
+        "name": "成年与老化",
+        "page": 1,
+        "sections": []
+      }
+    ]
+  },
+  {
+    "name": "教育心理学",
+    "chapters": [
+      {
+        "name": "学习理论",
+        "page": 1,
+        "sections": [
+          "操作性条件作用"
+        ]
+      },
+      {
+        "name": "学习迁移",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "学习动机",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "教学与评价",
+        "page": 1,
+        "sections": []
+      }
+    ]
+  },
+  {
+    "name": "社会心理学",
+    "chapters": [
+      {
+        "name": "社会认知",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "态度与说服",
+        "page": 1,
+        "sections": [
+          "刻板印象与偏见"
+        ]
+      },
+      {
+        "name": "人际关系",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "群体与社会影响",
+        "page": 1,
+        "sections": []
+      }
+    ]
+  },
+  {
+    "name": "实验心理学",
+    "chapters": [
+      {
+        "name": "变量与操作定义",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "实验设计",
+        "page": 1,
+        "sections": [
+          "组间、组内与混合设计"
+        ]
+      },
+      {
+        "name": "控制技术",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "反应时与实验范式",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "心理物理学",
+        "page": 1,
+        "sections": [
+          "阈限",
+          "心理物理方法",
+          "信号检测论"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "心理统计学",
+    "chapters": [
+      {
+        "name": "描述统计",
+        "page": 1,
+        "sections": [
+          "标准差"
+        ]
+      },
+      {
+        "name": "概率与抽样",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "假设检验",
+        "page": 1,
+        "sections": [
+          "均值差异检验"
+        ]
+      },
+      {
+        "name": "方差分析",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "相关与回归",
+        "page": 1,
+        "sections": []
+      }
+    ]
+  },
+  {
+    "name": "心理测量学",
+    "chapters": [
+      {
+        "name": "测量与量表",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "信度与效度",
+        "page": 1,
+        "sections": [
+          "信度估计",
+          "效度证据"
+        ]
+      },
+      {
+        "name": "题目分析",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "常模与解释",
+        "page": 1,
+        "sections": []
+      },
+      {
+        "name": "项目反应理论",
+        "page": 1,
+        "sections": []
+      }
+    ]
+  }
+]

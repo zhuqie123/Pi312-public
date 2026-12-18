@@ -1,0 +1,22 @@
+{
+  "name": "pi312",
+  "version": "0.8.1",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test.mjs && node side-test.mjs && node learning-test.mjs && node drills-test.mjs"
+  },
+  "dependencies": {
+    "@earendil-works/pi-agent-core": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-schema": "1.10.0",
+    "@tesseract.js-data/chi_sim": "^1.0.0",
+    "jstat": "^1.9.6",
+    "mammoth": "1.13.1",
+    "pdfjs-dist": "6.5.438",
+    "tesseract.js": "^7.0.0",
+    "three": "^0.187.0",
+    "ts-fsrs": "^6.0.1"
+  }
+}

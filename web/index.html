@@ -1,0 +1,122 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="token" content="__TOKEN__"><title>知返 · Pi312 Agent</title><link rel="stylesheet" href="/style.css"></head>
+<body class="harness-body">
+<div class="h-shell" id="hShell">
+ <aside class="h-side" id="hSide" aria-label="会话与工作台">
+  <div class="h-brand">
+   <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 40 40" fill="currentColor" aria-hidden="true"><path d="M2 9Q13 9 19 17V35Q13 28 2 28ZM38 9Q27 9 21 17V35Q27 28 38 28ZM20 1Q20 8 13 8Q20 8 20 15Q20 8 27 8Q20 8 20 1Z"/></svg>
+    <strong>知返</strong><small>Pi312</small>
+   </div>
+   <div class="h-pane-ops">
+    <button type="button" id="fsSideBtn" class="icon-btn" title="侧栏全屏" aria-label="侧栏全屏">⤢</button>
+    <button type="button" id="toggleSide" class="icon-btn" title="收起侧栏" aria-label="收起侧栏">☰</button>
+   </div>
+  </div>
+
+  <button type="button" id="newChatBtn" class="h-new-btn">+ 新建对话</button>
+
+  <div class="h-section-label">学习</div>
+  <nav class="h-tools" id="hTools" aria-label="学习画布"></nav>
+
+  <div class="h-section-label">历史会话</div>
+  <div class="h-sessions" id="hSessions"></div>
+
+  <div class="h-foot">
+   <button type="button" id="bell" class="h-foot-btn" title="定时提醒与执行记录"></button>
+   <button type="button" id="theme" class="h-foot-btn" title="切换明暗模式"></button>
+   <button type="button" id="settings" class="h-foot-btn" title="设置"></button>
+  </div>
+ </aside>
+
+ <section class="h-chat" aria-label="Pi Agent 对话">
+  <header class="h-chat-head">
+   <div class="h-chat-left">
+    <button type="button" id="openSideBtn" class="icon-btn" title="展开侧栏" aria-label="展开侧栏" hidden>☰</button>
+    <span id="chatTitle" class="h-chat-title">新对话</span>
+    <span id="connection" class="h-conn">本地模式</span>
+   </div>
+   <div class="h-chat-actions">
+    <div class="h-chat-right" id="hQuickCanvas"></div>
+    <button type="button" id="fsChatBtn" class="icon-btn" title="对话全屏" aria-label="对话全屏">⤢</button>
+   </div>
+  </header>
+
+  <div class="h-messages" id="hMessages"></div>
+
+  <div class="h-composer-wrap">
+   <div class="h-slash-pop" id="slashPop" hidden></div>
+   <div class="h-composer">
+    <textarea id="hInput" rows="1" placeholder="问我考点，或输入「联网搜索 关键词」…"></textarea>
+    <div class="h-composer-bar">
+     <div class="h-composer-tools">
+      <button type="button" id="hImportBtn" class="h-chip-btn" title="导入 PDF / DOCX / TXT / MD">导入资料</button>
+      <button type="button" id="hOcrBtn" class="h-chip-btn" title="本机 OCR 识别中文图片">拍题</button>
+      <button type="button" id="hVoiceBtn" class="h-chip-btn" title="中文语音听写">语音</button>
+      <button type="button" id="hSlashBtn" class="h-chip-btn" title="快捷指令">/ 指令</button>
+     </div>
+     <button type="button" id="hSendBtn" class="primary h-send-btn">发送 ↑</button>
+    </div>
+    <input hidden id="hFileInput" type="file" multiple accept=".md,.txt,.pdf,.docx">
+    <input hidden id="hImgInput" type="file" accept="image/jpeg,image/png">
+   </div>
+  </div>
+ </section>
+
+ <section class="h-canvas" id="hCanvas" hidden aria-label="交互学习">
+  <div class="work-head">
+   <div class="work-path"><button type="button" class="link" id="workBack" data-do="qtab4" hidden>刷题</button><strong id="workTitle">学习区</strong></div>
+   <div class="work-actions"><button type="button" id="expandWork" aria-controls="hCanvas" title="学习区全屏">全屏</button>
+   <button type="button" class="icon-btn" data-canvas="close" title="关闭学习区" aria-label="关闭学习区">×</button></div>
+  </div>
+  <div class="h-canvas-body" id="page"></div>
+ </section>
+</div>
+
+<div id="notifPop" class="notif-pop" hidden></div>
+<div id="alarmBanner" class="alarm-banner" hidden></div>
+<dialog id="preferences" aria-labelledby="prefTitle">
+ <div class="pref-top"><h2 id="prefTitle">设置</h2><button type="button" id="prefDone" class="on">完成</button></div>
+ <div class="pref-layout">
+  <nav id="prefNav" aria-label="设置分类">
+   <button data-pref="model">模型与隐私</button>
+   <button data-pref="0">学习画像</button>
+   <button data-pref="1">长期记忆</button>
+   <button data-pref="tasks">定时提醒</button>
+   <small>高级</small>
+   <button data-pref="2">教学技能</button>
+   <button data-pref="3">教学规则</button>
+   <button data-pref="4">Agent 架构</button>
+  </nav>
+  <div id="prefBody">
+   <div id="modelSettings">
+ <h3>模型与隐私</h3>
+ <p>接入模型后，Pi 可以根据当前任务和学习记录答疑。离线也能阅读知识卡、做内置练习和管理日历。</p>
+ <label class="ob-field">模型预设
+  <select id="providerPreset">
+   <option value="deepseek-flash">DeepSeek Flash（默认）</option>
+   <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
+   <option value="deepseek-chat">DeepSeek Chat（api.deepseek.com）</option>
+   <option value="custom">自定义 OpenAI 兼容接口</option>
+  </select>
+ </label>
+ <div id="customProviderFields" hidden>
+  <label class="ob-field">Base URL<input id="baseUrl" placeholder="例如：https://api.openai.com/v1 或 http://127.0.0.1:11434/v1"></label>
+  <label class="ob-field">Model ID<input id="modelId" placeholder="例如：gpt-4o-mini / qwen-plus / deepseek-chat"></label>
+ </div>
+ <label class="ob-field">API Key<input id="key" type="password" placeholder="填写对应服务商的 API Key" autocomplete="off"></label>
+ <p><small>密钥只保留在当前页面，刷新后清空。对话和学习资料保存在本机。使用云端服务时，相关记录、问题及引用的材料会发送给模型服务商，可能产生费用。</small></p>
+   </div>
+   <div id="prefPanel" hidden></div>
+  </div>
+ </div>
+ <div id="prefStatus" role="status"></div>
+</dialog>
+<div id="toast" hidden></div>
+<script src="/brain3d.js"></script>
+<script src="/studio.js"></script>
+<script src="/day.js"></script>
+<script src="/practice.js"></script>
+<script src="/path.js"></script>
+<script src="/app.js"></script>
+<script src="/harness.js"></script>
+</body></html>
