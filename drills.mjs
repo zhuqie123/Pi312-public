@@ -21,7 +21,7 @@ function safeSearchQuery(track,subTrack,rawTopic){
  return clean.slice(0,95)
 }
 
-export function drills({db,all,run,date,tutor,searchAll,searchWeb=null,book}){
+export function drills({readingRoom,db,all,run,date,tutor,searchAll,searchWeb=null,book}){
  db.exec(`CREATE TABLE IF NOT EXISTS drills(id TEXT PRIMARY KEY,scope TEXT,body TEXT,solution TEXT,refs TEXT);
  CREATE TABLE IF NOT EXISTS practice_log(id INTEGER PRIMARY KEY,day TEXT,kind TEXT,scope TEXT,question TEXT,pick TEXT,correct INTEGER,due TEXT,request TEXT UNIQUE);`)
  if(!all('pragma table_info(practice_log)').some(c=>c.name==='assisted'))db.exec('alter table practice_log add column assisted integer')
@@ -44,7 +44,12 @@ export function drills({db,all,run,date,tutor,searchAll,searchWeb=null,book}){
   const subObj=(trackDef.subTracks||[]).find(x=>x.id===subTrack)
   const trackTag=track==='major'?'':(subObj?.name||trackDef.name)+(multi?' · 多选':'')
   const scope=[trackTag,t?.name,topic].filter(Boolean).join(' · ')||excerpt.slice(0,65)
-  if(!scope)throw Error('请选择考点、输入范围、粘贴外刊/时政材料或开启联网检索')
+  if(!scope&&!p.readingSelection)throw Error('请选择考点、输入范围、粘贴外刊/时政材料或开启联网检索')
+  if(p.readingSelection){
+   const {citations}=readingRoom.excerpts(p.readingSelection,topic)
+   const refs=citations.map(c=>({name:c.title+' · '+c.loc,body:c.quote}))
+   return {scope:topic||'所选资料',refs,meta:{track,subTrack,style,multi,useWeb:false,reading:true}}
+  }
   const refs=[]
   if(t)refs.push({name:t.name,body:(t.markdown||t.answer).slice(0,4000)})
   if(excerpt)refs.push({name:track==='foreign'?'外刊/对话摘录':track==='politics'?'时政/文献摘录':'对话摘录（需核对）',body:excerpt})

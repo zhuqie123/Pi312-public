@@ -32,6 +32,7 @@
     ['quiz', '刷题', 'pen', '真题、AI 模拟题与阅卷'],
     ['admissions', '院校追踪', 'grid', '对照往年分数与招生要求'],
     ['mistakes', '错题本', 'alert', '错题收录、AI 归因与变式验收'],
+    ['reading', '拾页', 'stack', '剪藏、标注与资料问答'],
     ['kb', '知识库', 'book', '三库导图、Markdown 节点与双链']
   ]
 
@@ -59,14 +60,18 @@
   ]
 
   // Safe lightweight Markdown renderer (escapes HTML first!)
-  function renderMd(raw) {
+  function renderMd(raw,m) {
     const safe = esc(String(raw || ''))
     const lines = safe.split('\n')
     let html = '', inUl = false, inOl = false
     const inline = s => s
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-      .replace(/\[(\d+)\]/g, '<sup class="cite">[$1]</sup>')
+      .replace(/\[(\d+)\]/g, (label,n)=>{
+        if(!m.reading)return '<sup class="cite">'+label+'</sup>'
+        const ref=m.reading.refs.find(r=>r.n===+n)
+        return ref?'<button class="reading-cite" data-cite="'+ref.n+'" data-mid="'+m.id+'" title="'+esc(ref.title+' · '+ref.loc)+'">'+label+'</button>':'<small class="muted">'+label+' 无对应来源</small>'
+      })
     const closeLists = () => {
       if (inUl) { html += '</ul>'; inUl = false }
       if (inOl) { html += '</ol>'; inOl = false }
@@ -165,6 +170,14 @@
       }
       const calTitle=cv==='month'?(recal.needsRecalibration?'新月校准':'月度规划'):cv==='week'?'本周规划':'今日安排'
       const cards={
+        14:readingSelection().length?{
+          tag:'拾页 · 仅用所选材料',title:'从原文到考场',
+          body:'点击回答里的编号，可以回到对应段落。',
+          chips:[['这段会怎么考','从所选材料中找出一个可考的判断条件，说明考场上如何辨认，并给出原文依据。'],['辨析易混点','对照所选材料中的相近概念，找出能改变答案的条件，注明出处。']]
+        }:{
+          tag:'拾页 · 研读资料',title:'先选材料，再提问',
+          body:'勾选右侧资料，或打开一篇划选正文，点「只问选段」。未选择时，主对话保持普通模式。',chips:[]
+        },
         11:{
           tag:({month:'月视图 '+curYm,week:'周视图 '+curWk.slice(5),day:'日视图 '+curDay.slice(5)})[cv],
           title:calTitle,body:'',chips:calChips.slice(0,3).map(([l,p])=>[l.slice(0,10),p])
@@ -271,7 +284,8 @@
           ${m.loopStatus && m.streaming ? '<div class="loop-status"><i class="t-spin"></i><span>' + esc(m.loopStatus) + '</span></div>' : ''}
           ${m.plan?.length ? renderPlanCard(m.plan) : ''}
           ${tools.length ? '<div class="tool-list">' + tools.map(renderToolCard).join('') + '</div>' : ''}
-          <div class="msg-md">${m.content ? renderMd(m.content) : (m.streaming ? '<span class="typing">正在装配上下文并推理…</span>' : '')}</div>
+          <div class="msg-md">${m.content ? renderMd(m.content,m) : (m.streaming ? '<span class="typing">正在装配上下文并推理…</span>' : '')}</div>
+          ${m.reading&&!m.reading.refs.length?'<small class="muted">本次回复没有可定位的引文</small>':''}
           ${!m.streaming && m.content ? `<div class="msg-actions">
             ${m.canvas ? '<button type="button" class="link" data-open-canvas="' + esc(JSON.stringify(m.canvas)) + '">查看详情 ↗</button>' : ''}
             <button type="button" class="link" data-save-msg="${m.id || 0}">存到知识库</button>
@@ -447,6 +461,8 @@
     const clearDraft=()=>{if(textOverride===undefined){input.value='';autoResizeInput()}}
 
     const search=raw.match(/^(?:请|帮我|请帮我)?(?:联网搜索|联网查一下|联网查|上网搜一下|上网搜索|网上查一下)[：: \t]*(.+)$/u)
+    const scoped=view===14&&readingSelection().length
+    if(scoped&&(search||raw.startsWith("/")||mentionedNodes.length))return toast("请先清除拾页选区，再使用搜索、指令或 @ 节点")
     if(search&&!window.hasModelKey?.()){clearDraft();return runLocalSlash('/search '+search[1])}
     if (raw.startsWith('/')) {
       const handled = await runLocalSlash(raw)
@@ -459,7 +475,7 @@
       return
     }
 
-    if(!help&&!teaching&&!search&&/提示|线索|第\s*\d+\s*题|这(?:道|个)?题|怎么做|怎么选|思路|卡住|不会做|讲题|选项|解析|我选|为什么|答案|帮我做|怎么解|选[Ａ-ＦA-F]|讲一下|讲解一下|怎么判断|给我讲讲/.test(raw)&&!/模拟阅卷|批改|复盘错题/.test(raw)){
+    if(!scoped&&!help&&!teaching&&!search&&/提示|线索|第\s*\d+\s*题|这(?:道|个)?题|怎么做|怎么选|思路|卡住|不会做|讲题|选项|解析|我选|为什么|答案|帮我做|怎么解|选[Ａ-ＦA-F]|讲一下|讲解一下|怎么判断|给我讲讲/.test(raw)&&!/模拟阅卷|批改|复盘错题/.test(raw)){
       help=currentExercise()
     }
     // While focused, mirror this answer beside the exercise without leaving full screen.
@@ -562,7 +578,7 @@
               aiMsg.canvas = data.canvas
               // A tool may suggest a destination, but never take over a student's work.
               if(view===13&&data.canvas.view==='admissions'&&data.canvas.draft&&!admissionDraft)openAdmissions(data.canvas)
-              if (!help && !preferences.open && view!==2 && view!==5 && view!==13 && initialPage===$('#page').firstElementChild) {
+              if (!help && !preferences.open && view!==2 && view!==5 && view!==13 && view!==14 && initialPage===$('#page').firstElementChild) {
                 S = await api('state')
                 if(initialPage===$('#page').firstElementChild && !preferences.open){
                   if(data.canvas.view==='calendar')refreshDayDraft(data.canvas.day)
@@ -581,6 +597,7 @@
             aiMsg.loopStatus = ''
             if(!data.aborted&&data.message?.content)markHint()
             aiMsg.id = data.message?.id
+            aiMsg.reading = data.message?.reading
             if(data.message?.content)aiMsg.content=data.message.content
             if (data.message?.plan) aiMsg.plan = data.message.plan
             if (data.state) S = data.state
@@ -664,6 +681,7 @@
   function updateMentionMenu() {
     const inp = $('#hInput'), pop = $('#mentionPop')
     if (!inp || !pop || !S) return
+    if(view===14&&readingSelection().length){pop.hidden=true;return}
     const pos = inp.selectionStart ?? inp.value.length
     const before = inp.value.slice(0, pos)
     const m = before.match(/(?:^|[\s，。！？、,.;:?!（）()【】])@([^\s@]{0,28})$/)
@@ -722,6 +740,7 @@
   function updateSlashMenu() {
     const val = $('#hInput').value
     const pop = $('#slashPop')
+    if(view===14&&readingSelection().length){pop.hidden=true;return}
     if (!val.startsWith('/') || val.includes('\n')) { pop.hidden = true; return }
     const q = val.split(/\s+/)[0].toLowerCase()
     const matches = SLASH_CMDS.filter(c => c.cmd.startsWith(q))
@@ -734,6 +753,7 @@
   async function selectSession(sid) {
     if (streaming) return
     const r = await api('sessions', { op: 'get', sessionId: sid })
+    resetReadingSelection()
     currentSessionId = sid
     chatMessages = r.messages || []
     $('#chatTitle').textContent = r.session.title
@@ -744,6 +764,7 @@
 
   function startNewChat() {
     if (streaming) return
+    resetReadingSelection()
     currentSessionId = ''
     chatMessages = []
     $('#chatTitle').textContent = '新对话'
@@ -795,7 +816,7 @@
     currentSessionId = saved.sessionId
     S.sessions = saved.sessions
     chatMessages.push({ role: 'user', content: '导入本地资料：' + files.map(f => f.name).join('、') }, saved.message)
-    renderSidebar(); renderMessages(); if(view!==2 && view!==5 && view!==13)openCanvasDirective(canvas)
+    renderSidebar(); renderMessages(); if(view!==2 && view!==5 && view!==13 && view!==14)openCanvasDirective(canvas)
   }
 
   $('#hImgInput').onchange = async e => {
@@ -907,11 +928,21 @@
       try { openCanvasDirective(JSON.parse(openCanvasBtn.dataset.openCanvas)) } catch {}
       return
     }
+    const cite=e.target.closest('[data-cite]')
+    if(cite){
+      const ref=chatMessages.find(x=>x.id===+cite.dataset.mid)?.reading?.refs.find(r=>r.n===+cite.dataset.cite)
+      if(ref)return openReadingCitation(ref)
+    }
     const saveMsgBtn = e.target.closest('[data-save-msg]')
     if (saveMsgBtn) {
       const id = +saveMsgBtn.dataset.saveMsg
       const m = chatMessages.find(x => x.id === id) || chatMessages.at(-1)
       if (!m?.content) return
+      if(m.reading){
+        const refs=m.reading.refs.map(r=>'['+r.n+'] '+r.title+' · '+r.loc)
+        draft={subject:kbSubj,chapter:kbChap,answer:m.content,source:refs.join(' / ')||'拾页 · 待核实'}
+        kbBrowse=false;kbView='new';return render(5)
+      }
       await api('note', { body: m.content })
       S = await api('state')
       saveMsgBtn.textContent = '已存到知识库'

@@ -513,7 +513,7 @@ function kbNewCardPane(){
 function kbFilesPane(){
  const vm=activeKbVaultMeta()
  const localCnt=S.calendar?.local?.length||0
- return '<div class="ob-crumb"><span>'+esc(vm.name)+' <i>/</i> <b>资料导入</b></span></div>'+
+ return '<div class="ob-crumb"><span>'+esc(vm.name)+' <i>/</i> <b>资料导入</b></span><button class="link" data-canvas="reading">去拾页研读 ↗</button></div>'+
   '<h2 class="ob-title">'+esc(vm.name)+' · 资料导入</h2>'+
   '<p class="muted">支持 PDF / DOCX / MD / TXT（最大 64 MB）。'+(localCnt?'本机已索引 '+localCnt+' 份 PDF。':'')+'</p>'+
   '<div class="kb-upload-bar"><input id="upload" multiple type="file" accept=".md,.txt,.pdf,.docx"><label class="kb-auto-chk"><input id="autoCompileOnUpload" type="checkbox"'+(kbAutoOnUpload?' checked':'')+'> 上传后自动建库</label></div><div id="result"></div>'+

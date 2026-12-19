@@ -1,3 +1,4 @@
+import {createReadingRoom} from './shiye.mjs'
 import {teachingEvidence} from './teaching.mjs'
 import {createAdmissions} from './admissions.mjs'
 import {searchWeb,bibliography} from './network.mjs'
@@ -57,7 +58,8 @@ const searchAll=query=>{
  const files=[{name:pack,n:cards.length},...all('select name,count(*) as n from sources group by name order by min(id)')]
  return files.flatMap(f=>search(q,f.name).slice(0,2)).sort((a,b)=>b.score-a.score).slice(0,8)
 }
-const practice=drills({db,all,run,date,tutor,searchAll,searchWeb,book})
+const readingRoom=createReadingRoom({dir,all,date,topics:()=>book.dashboard([]).list})
+const practice=drills({readingRoom,db,all,run,date,tutor,searchAll,searchWeb,book})
 const mistakes=createMistakeBook({db,all,run,date,getProfile:()=>profiles.get()})
 const syncMistakeToVault=(m,unlink=false)=>{
  if(!m)return
@@ -98,7 +100,7 @@ const syncPlansToVault=()=>{
   for(const wp of Object.values(cal.weeklyRoadmap||{}))vaultSync.syncWeeklyPlanToDisk(wp)
  }catch{}
 }
-const agentHarness=harness({root,dir,db,all,run,date,getState:()=>state(),book,qb,timetable,jobs,searchAll,exportVault,profiles,registry,courseBriefs,mistakes,admissions,vaultSync,syncMistakeToVault,syncPlansToVault})
+const agentHarness=harness({readingRoom,root,dir,db,all,run,date,getState:()=>state(),book,qb,timetable,jobs,searchAll,exportVault,profiles,registry,courseBriefs,mistakes,admissions,vaultSync,syncMistakeToVault,syncPlansToVault})
 try{
  const initEp=profiles.get()
  const initPrefs=book.rows('plan',1)[0]
@@ -310,6 +312,7 @@ const api=async(req,buf)=>{
  }
  switch(req.url){
  case '/vault-version':return {kb:vaultSync.revision,admissions:admissions.revision}
+ case '/reading':return readingRoom.handle(p)
  case '/admissions':{
   let id=p.id
   if(p.op==='save')id=admissions.save(p)
@@ -518,8 +521,8 @@ const server=createServer(async(req,res)=>{
  if(req.headers.host!==host){res.writeHead(403);return res.end()}
  if(req.method==='GET'&&(req.url==='/vendor/three.module.js'||req.url==='/vendor/three.core.js')){
  res.setHeader('Content-Type','text/javascript;charset=utf-8');res.setHeader('Cache-Control','private, max-age=86400');return res.end(readFileSync(join(root,'node_modules/three/build',req.url.slice(8))))}
- if(req.method==='GET'&&['/','/path.js','/practice.js','/brain3d.js','/day.js','/studio.js','/harness.js','/app.js','/admissions.js','/style.css'].includes(req.url)){
- res.setHeader('Content-Type',({'/':'text/html','/practice.js':'text/javascript','/path.js':'text/javascript','/brain3d.js':'text/javascript','/day.js':'text/javascript','/studio.js':'text/javascript','/harness.js':'text/javascript','/admissions.js':'text/javascript','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+';charset=utf-8')
+ if(req.method==='GET'&&['/','/path.js','/practice.js','/brain3d.js','/day.js','/studio.js','/harness.js','/app.js','/admissions.js','/reading.js','/style.css'].includes(req.url)){
+ res.setHeader('Content-Type',({'/':'text/html','/practice.js':'text/javascript','/path.js':'text/javascript','/brain3d.js':'text/javascript','/day.js':'text/javascript','/studio.js':'text/javascript','/harness.js':'text/javascript','/reading.js':'text/javascript','/admissions.js':'text/javascript','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+';charset=utf-8')
  return res.end(readFileSync(join(root,'web',req.url==='/'?'index.html':req.url),'utf8').replace('__TOKEN__',secret))}
  if(req.method!=='POST'||req.headers['x-study']!==secret||req.headers.origin!=='http://'+host){res.writeHead(403);return res.end()}
  if(req.url==='/harness/stream'){

@@ -548,7 +548,7 @@ function quizPanel(){
 function closeCanvas(){
  if(typeof unmountBrain3D==='function')unmountBrain3D()
  $('#toast').hidden=true
- canvasOpen=false;view=-1
+ canvasOpen=false;view=-1;syncReadingScope()
  if(fsPane==='canvas')setFullscreenPane('')
  $('#hCanvas').hidden=true
  $('#hShell').classList.remove('has-canvas')
@@ -562,12 +562,14 @@ function activeCanvasKey(){
  if(view===10)return 'subject:'+(activeSubjectPage||'major')
  if(view===5||view===9)return 'kb'
  if(view===2)return 'quiz'
+ if(view===14)return 'reading'
  if(view===13)return 'admissions'
  if(view===12)return 'mistakes'
  return ''
 }
 
 function getUiContext(){
+ if(canvasOpen&&view===14)return {canvas:"reading",selection:readingSelection(),summary:"拾页"}
  if(!canvasOpen)return null
  if(view===13){
   const r=selectedAdmission()
@@ -711,7 +713,7 @@ function render(v=view){
  if(v<0)return
 
  if(view!==v)$('#toast').hidden=true
- view=v;canvasOpen=true
+ view=v;canvasOpen=true;syncReadingScope()
  if(fsPane==='side'||fsPane==='chat')setFullscreenPane('')
  $('#hCanvas').hidden=false
  $('#hShell').classList.add('has-canvas')
@@ -719,15 +721,15 @@ function render(v=view){
  const previous=$('#page').className,previousTop=$('#page').scrollTop
  if(v===5)ensureKbSelection()
  const curSp=v===10?((S?.examProfile?.subjectPages||[]).find(p=>p.id===activeSubjectPage)||S?.examProfile?.subjectPages?.[0]):null
- $('#workTitle').textContent=v===10?(curSp?curSp.title:'科目页'):({2:'刷题与阅卷',5:'知识库',11:'日历与规划',12:'错题本',13:'院校追踪'})[v]||'学习区'
+ $('#workTitle').textContent=v===10?(curSp?curSp.title:'科目页'):({2:'刷题与阅卷',5:'知识库',11:'日历与规划',12:'错题本',13:'院校追踪',14:'拾页'})[v]||'学习区'
  if($('#workSub')){
   const subTxt=v===2?['内置题','真题库','阅卷','错题','','','AI 模拟'][quizTab]:v===5?(activeKbVaultMeta().name+' · '+(kbView==='mindmap'?(kbSubj+' · '+kbChap):kbView==='card'?(item(kbId)?.subject||'')+' · .md':'资料导入')):v===10?(curSp?.subtitle||''):v===11?({month:'月视图',week:'周视图',day:planDate()})[window.getCalView?.()||'month']:v===12?('待消灭 '+(S?.mistakes?.stats?.active||0)+' 题'):''
   $('#workSub').textContent=subTxt?'· '+subTxt:''
  }
  $('#page').className='h-canvas-body canvas-view view'+v
- const renderers={2:practiceHub,5:knowledgeBase,10:atlas,11:dayPage,12:mistakeBookPage,13:admissionsPage}
+ const renderers={2:practiceHub,5:knowledgeBase,10:atlas,11:dayPage,12:mistakeBookPage,13:admissionsPage,14:readingPage}
  $('#page').innerHTML=(renderers[v]||atlas)()
- const subview=String(v===2?quizTab:v===10?(activeSubjectPage+':'+subjectSubTab+':'+section):v===5?kbView+kbId:v===13?(admissionDraft?'form':admissionId):'')
+ const subview=String(v===2?quizTab:v===10?(activeSubjectPage+':'+subjectSubTab+':'+section):v===5?kbView+kbId:v===14?readingViewKey():v===13?(admissionDraft?'form':admissionId):'')
  $('#page').scrollTop=previous===$('#page').className&&$('#page').dataset.subview===subview?previousTop:0
  $('#page').dataset.subview=subview
 
@@ -811,6 +813,7 @@ function openCanvasDirective(d){
   if(d.tab===1&&d.k!=null&&item(d.k))return begin(d.k)
   return render(2)
  }
+ if(d.view==='reading')return openReading()
  if(d.view==='admissions')return openAdmissions(d)
  if(d.view==='mistakes')return render(12)
  if(d.view==='tasks')return showSettings('tasks')

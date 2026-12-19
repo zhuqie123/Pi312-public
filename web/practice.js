@@ -36,6 +36,7 @@ function selectAigTrack(tr){
  const allowed=availableAigTracks()
  const next=allowed.includes(tr)?tr:allowed[0]
  delete drillForm.mistakeId
+ delete drillForm.readingSelection
  drillForm.track=next
  drillForm.subTrack=next==='foreign'?defaultForeignSub():next==='politics'?'mayuan':'general'
  if(next!=='politics')drillForm.multi=false
@@ -105,6 +106,7 @@ function drillPanel(){
  const trackBar=tracks.length>1
   ? '<div class="seg-bar" style="margin-bottom:12px">'+tracks.map(id=>btn(AIG_UI_META[id].name,'dr:track:'+id,drillForm.track===id?'on':'')).join('')+'</div>'
   : ''
+ const selected=drillForm.readingSelection
  const trackControls=drillForm.track==='foreign'
   ? '<div class="aig-ctrl-grid">'+
      '<label>级别<select id="drSub">'+cur.subs.map(([v,l])=>'<option value="'+v+'"'+(drillForm.subTrack===v?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label>'+
@@ -125,11 +127,10 @@ function drillPanel(){
  '</div>'
 
  return panel('<div class="aig-form">'+
-  trackBar+
-  trackControls+
+  (selected?'<div class="ui-head">仅依据拾页所选 '+selected.length+' 份材料 · '+esc(cur.name)+btn('取消限定','dr:unselect','link')+'</div>':trackBar+trackControls)+
   '<label>范围<textarea id="drText" maxlength="300" rows="2" placeholder="'+esc(cur.topicPh)+'">'+esc(drillForm.text)+'</textarea></label>'+
-  auxGrid+
-  '<label>材料<textarea id="drQuote" maxlength="2400" rows="3" placeholder="'+esc(cur.quotePh)+'">'+esc(drillForm.quote)+'</textarea></label>'+
+  (selected?'':auxGrid+
+  '<label>材料<textarea id="drQuote" maxlength="2400" rows="3" placeholder="'+esc(cur.quotePh)+'">'+esc(drillForm.quote)+'</textarea></label>')+
   (preview
    ? '<div class="aig-prev-list"><h4>已选材料（'+preview.refs.length+'）</h4>'+
      preview.refs.map(r=>'<details><summary>'+esc(r.name)+'</summary>'+box(r.body)+'</details>').join('')+
@@ -184,6 +185,7 @@ async function drillAction(a){
   render(2);if($('#drillWhy'))$('#drillWhy').value=why
   return
  }
+ if(a==='dr:unselect'){delete drillForm.readingSelection;drillForm.text='';clearDrillPreview();return render(2)}
  if(a==='dr:reset'){delete drillForm.mistakeId;drill=verdict=preview=null;multiPicks.clear();drillMessage='';return render(2)}
  drillBusy=true;drillMessage=''
  const reason=$('#drillWhy')?.value||''
