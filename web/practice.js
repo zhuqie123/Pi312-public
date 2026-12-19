@@ -36,6 +36,7 @@ function selectAigTrack(tr){
  const allowed=availableAigTracks()
  const next=allowed.includes(tr)?tr:allowed[0]
  delete drillForm.mistakeId
+ if(drillForm.readingK!=null){delete drillForm.readingK;drillForm.k=null;drillForm.text=''}
  delete drillForm.readingSelection
  drillForm.track=next
  drillForm.subTrack=next==='foreign'?defaultForeignSub():next==='politics'?'mayuan':'general'
@@ -128,7 +129,7 @@ function drillPanel(){
 
  return panel('<div class="aig-form">'+
   (selected?'<div class="ui-head">仅依据拾页所选 '+selected.length+' 份材料 · '+esc(cur.name)+btn('取消限定','dr:unselect','link')+'</div>':trackBar+trackControls)+
-  '<label>范围<textarea id="drText" maxlength="300" rows="2" placeholder="'+esc(cur.topicPh)+'">'+esc(drillForm.text)+'</textarea></label>'+
+  '<label>范围<textarea id="drText" '+(drillForm.readingK!=null?'readonly ':'')+'maxlength="300" rows="2" placeholder="'+esc(cur.topicPh)+'">'+esc(drillForm.text)+'</textarea></label>'+
   (selected?'':auxGrid+
   '<label>材料<textarea id="drQuote" maxlength="2400" rows="3" placeholder="'+esc(cur.quotePh)+'">'+esc(drillForm.quote)+'</textarea></label>')+
   (preview
@@ -185,7 +186,7 @@ async function drillAction(a){
   render(2);if($('#drillWhy'))$('#drillWhy').value=why
   return
  }
- if(a==='dr:unselect'){delete drillForm.readingSelection;drillForm.text='';clearDrillPreview();return render(2)}
+ if(a==='dr:unselect'){delete drillForm.readingSelection;delete drillForm.readingK;drillForm.k=null;drillForm.text='';clearDrillPreview();return render(2)}
  if(a==='dr:reset'){delete drillForm.mistakeId;drill=verdict=preview=null;multiPicks.clear();drillMessage='';return render(2)}
  drillBusy=true;drillMessage=''
  const reason=$('#drillWhy')?.value||''

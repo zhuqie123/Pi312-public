@@ -48,7 +48,9 @@ export function drills({readingRoom,db,all,run,date,tutor,searchAll,searchWeb=nu
   if(p.readingSelection){
    const {citations}=readingRoom.excerpts(p.readingSelection,topic)
    const refs=citations.map(c=>({name:c.title+' · '+c.loc,body:c.quote}))
-   return {scope:topic||'所选资料',refs,meta:{track,subTrack,style,multi,useWeb:false,reading:true}}
+   const single=p.readingSelection.length===1&&p.readingSelection[0]
+   const check=t&&single?.id==='kb:'+t.k&&!single.range&&track===t.vault&&p.readingK===t.k
+   return {scope:check?t.name+' · 研读复测':topic||'所选资料',refs,meta:{track,subTrack,style,multi,useWeb:false,reading:true,...(check?{topicK:t.k}:{})}}
   }
   const refs=[]
   if(t)refs.push({name:t.name,body:(t.markdown||t.answer).slice(0,4000)})

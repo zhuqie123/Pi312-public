@@ -1,4 +1,4 @@
-import {createReadingRoom} from './shiye.mjs'
+import {createReadingRoom,readingPriorities} from './shiye.mjs'
 import {teachingEvidence} from './teaching.mjs'
 import {createAdmissions} from './admissions.mjs'
 import {searchWeb,bibliography} from './network.mjs'
@@ -58,9 +58,9 @@ const searchAll=query=>{
  const files=[{name:pack,n:cards.length},...all('select name,count(*) as n from sources group by name order by min(id)')]
  return files.flatMap(f=>search(q,f.name).slice(0,2)).sort((a,b)=>b.score-a.score).slice(0,8)
 }
-const readingRoom=createReadingRoom({dir,all,date,topics:()=>book.dashboard([]).list})
-const practice=drills({readingRoom,db,all,run,date,tutor,searchAll,searchWeb,book})
 const mistakes=createMistakeBook({db,all,run,date,getProfile:()=>profiles.get()})
+const readingRoom=createReadingRoom({dir,all,date,mistakes,topics:()=>book.dashboard([]).list})
+const practice=drills({readingRoom,db,all,run,date,tutor,searchAll,searchWeb,book})
 const syncMistakeToVault=(m,unlink=false)=>{
  if(!m)return
  try{
@@ -121,9 +121,10 @@ function state(){
  for(const s of schedule)if(desk.list[s.k].last)s.due=desk.list[s.k].due
  const calendar=timetable.state(),summary=qb.summary(desk.list)
  const mbSnap=mistakes.stateSnapshot()
- const wrongByK={}
- for(const m of all("select topic_k,count(*) as n from mistake_book where status='active' group by topic_k"))wrongByK[m.topic_k]=m.n
- for(const t of desk.list)t.wrongCount=wrongByK[t.k]||0
+ const wrongByK=new Map(all(`select topic_k,count(*) as n,sum(wrong_count) as errors,
+  max(high_conf) as high,min(nullif(due_day,'')) as due
+  from mistake_book where status='active' and topic_k is not null group by topic_k`).map(m=>[m.topic_k,m]))
+ for(const t of desk.list)t.wrongCount=wrongByK.get(t.k)?.n||0
  const wikiLinks=vaultSync.collectVaultWikiLinks(desk.list)
  for(const [kKey,arr] of Object.entries(wikiLinks)){
   const existing=summary.linksByK[kKey]||[]
@@ -135,6 +136,7 @@ function state(){
  calendar.weeklyRoadmap=enriched.weeklyRoadmap
  const progress=learning.summary(desk,calendar,summary)
  practice.annotate(calendar,progress,desk)
+ progress.reading=readingPriorities(desk,wrongByK,date())
  for(const e of events)(calendar.log[e.day]??=[]).push(names[e.k]+' · '+(bank[e.k][e.q][2]===e.pick?'答对':'答错'))
  const mc=publicModelConfig(),examProfile=profiles.get()
  return {admissions:admissions.list(),vaultRevision:vaultSync.revision,examProfile,examPresets:profiles.listPresets(),coursePacks:profiles.listCoursePacks(),courseBriefs:courseBriefs.getAll(),modulePresets:courseBriefs.presets,mistakes:mbSnap,learning:progress,calendar,tasks:jobs.state(),sessions:agentHarness.listSessions(),desk:{...desk,examProfile},qbank:summary,cards,pack,schedule,events:events.slice(0,60),total:events.length,today:date(),notes,bank,names,files:[{name:pack,n:cards.length},...all('select name,count(*) as n from sources group by name order by min(id)')],journal:all('select * from journal order by id desc limit 20'),hasKey:mc.hasSavedKey||mc.hasEnvKey,modelConfig:mc}
@@ -312,7 +314,16 @@ const api=async(req,buf)=>{
  }
  switch(req.url){
  case '/vault-version':return {kb:vaultSync.revision,admissions:admissions.revision}
- case '/reading':return readingRoom.handle(p)
+ case '/reading':{
+  if(p.op!=='check')return readingRoom.handle(p)
+  if(p.day>date())return {scheduled:p.day}
+  const t=book.dashboard([]).list.find(t=>t.k===p.k&&!t.archived&&!t.demoOnly)
+  if(!t)throw Error('考点不存在或已归档，请在日历中调整复测任务')
+  const question=learning.untried(p.k)
+  if(question)return {question}
+  const node=await readingRoom.handle({op:'read',id:'kb:'+t.k})
+  return {node:{id:node.id,version:node.version,title:t.name,track:t.vault}}
+ }
  case '/admissions':{
   let id=p.id
   if(p.op==='save')id=admissions.save(p)
@@ -399,7 +410,16 @@ const api=async(req,buf)=>{
  }
  case '/exam-attempt':{
   const duplicate=all('select 1 from exam_evidence where request=?',p.request||'')[0]
+  const check=Number.isInteger(p.readingK)&&!duplicate?learning.untried(p.readingK):null
   const res=learning.record(p)
+  if(check&&p.key===check.key&&res.correct!=null){
+   const links=JSON.parse(all('select kb_ks from exam_questions where id=?',p.id)[0].kb_ks)
+   const topic=book.dashboard([]).list.find(t=>t.k===p.readingK&&!t.demoOnly&&!t.archived)
+   if(topic&&links.length===1&&links[0]===topic.k){
+    const review=book.action({kind:'review',k:topic.k,rating:res.correct?3:1,level:1,hint:!!res.assisted,response:res.pick,prompt:'研读复测 · '+check.label})
+    res.reviewDue=review.due
+   }
+  }
   if(!duplicate&&res&&res.correct===0&&p.id){
    try{
     const eq=all('select * from exam_questions where id=?',Number(p.id))[0]

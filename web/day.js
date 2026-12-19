@@ -519,8 +519,8 @@ function timeline(){
  const list=p.items.map((t,i)=>{
   const from=time;time+=t.min
   const c=S.calendar.catalog[t.id]
-  return '<article class="slot '+(t.done?'checked':'')+'" data-daycard="'+i+'"><small>'+clock(from)+' – '+clock(time)+' · '+t.min+' 分钟</small><h3>'+t.kind+(c?' · '+esc(topicName(t)):'')+'</h3>'+(t.goal?'<p>'+esc(t.goal)+'</p>':'')+
-  '<div class="slot-ops">'+(c?act('start:'+i,'开始 →','on'):'')+(c&&S.calendar.local.includes(c.doc)?act('open:'+i,c.paper?'开卷 ↗':'导图 P'+c.page+' ↗','link'):'')+
+  return '<article class="slot '+(t.done?'checked':'')+'" data-daycard="'+i+'"><small>'+clock(from)+' – '+clock(time)+' · '+t.min+' 分钟</small><h3>'+t.kind+(c||t.title?' · '+esc(topicName(t)):'')+'</h3>'+(t.goal?'<p>'+esc(t.goal)+'</p>':'')+
+  '<div class="slot-ops">'+(t.readingK!=null?act('start:'+i,'开始复测','on'):c?act('start:'+i,'开始 →','on'):'')+(c&&S.calendar.local.includes(c.doc)?act('open:'+i,c.paper?'开卷 ↗':'导图 P'+c.page+' ↗','link'):'')+
   act('finish:'+i,t.done?'撤销':'打卡',t.done?'':'on')+act('edit:'+i,'改')+(i?act('up:'+i,'↑'):'')+act('remove:'+i,'删','link')+'</div></article>'
  }).join('')
  const left=p.budget-time+p.start,hasSaved=!!savedPlan(day),doneCount=p.items.filter(x=>x.done).length
@@ -868,7 +868,7 @@ document.addEventListener('click',async e=>{
  }
  if(action==='select'){sub=i;chapter=+m;partId=0;kind='学习';editIndex=-1;pickerOpen=true;calView='day';redraw();return}
  if(action==='kind'){kind=n;pickerOpen=true;duration=kind==='休息'?10:kind==='背诵'?20:kind==='做题'?60:30;return redraw()}
- if(action==='start')return launchSlot(p.items[i])
+ if(action==='start')return launchSlot(p.items[i],day)
  if(action==='open')return api('calendar',{op:'open',id:p.items[i].id})
  if(action==='clearDay'){
   working=true
@@ -900,6 +900,8 @@ document.addEventListener('click',async e=>{
   if(!kind||(kind!=='休息'&&!ct&&!targetId()))return toast('请选择具体内容或填写自定义标题')
   if(!Number.isInteger(duration)||duration<1||duration>720)return toast('请检查时长')
   const t={id:ct?'':targetId(),title:kind==='休息'?'':ct,kind,part:kind==='做题'?scope:'',min:duration,goal:({学习:'能用自己的话解释并举反例',背诵:'合书复述并核对易混点',做题:'限时作答并归因错题'})[kind]||'',done:false}
+  const old=p.items[editIndex]
+  if(old?.readingK!=null&&kind==='做题'&&ct===old.title){t.readingK=old.readingK;t.goal=old.goal}
   if(editIndex<0)p.items.push(t);else p.items[editIndex]=t
   pickerOpen=false;d.dirty=true;editIndex=-1;customTitle='';return redraw()
  }

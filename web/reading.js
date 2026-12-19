@@ -1,6 +1,6 @@
 // The reader shares the existing canvas and chat composer.
 const shelf={rows:[],errors:[],query:'',tab:'收藏',mode:'list',selected:new Map(),doc:null,remote:[],ref:null}
-const readingViewKey=()=>shelf.mode+':'+(shelf.doc?.id||shelf.tab)
+const readingViewKey=()=>shelf.mode+':'+(shelf.doc?.id||shelf.focus?.k||shelf.tab)
 const readingSelection=()=>Array.from(shelf.selected.values(),({title,...entry})=>entry)
 const readingApi=(op,data={})=>api('reading',{...data,op})
 const readButton=(action,label,cls='')=>`<button type="button" class="${cls}" data-read="${esc(action)}">${esc(label)}</button>`
@@ -11,7 +11,7 @@ function syncReadingScope(){
  input.dataset.normalHint??=input.placeholder
  input.placeholder=el.hidden?input.dataset.normalHint:'就已选资料提问，例如「作者的依据是什么？」'
  $('#hSlashBtn').hidden=$('#hMentionBtn').hidden=!el.hidden
- el.innerHTML=el.hidden?'':`<span>仅依据${rows[0]?.range?'划选段落':rows.length+' 份资料'}</span>`+
+ el.innerHTML=el.hidden?'':`<span>仅依据${rows[0]?.range?rows.length+' 段摘录':rows.length+' 份资料'}</span>`+
   rows.map(r=>`<button data-read="remove:${r.id}" title="移除 · ${esc(r.title)}">${esc(r.title)} ×</button>`).join('')
 }
 function resetReadingSelection(){
@@ -79,6 +79,82 @@ function markedReading(doc,ref){
 function readingPick(row){
  return `<input type="checkbox" data-pick="${row.id}" aria-label="选择 ${esc(row.title)}" ${shelf.selected.has(row.id)?'checked':''} ${row.readable===false?'disabled':''}>`
 }
+function readingSuggestions(){
+ const rec=S.learning.reading
+ if(shelf.query||shelf.tab!=='收藏'||!rec?.length)return ''
+ const index=rec.findIndex(x=>x.k===shelf.recommended)
+ const pick=rec[Math.max(index,0)]
+ return `<aside class="reading-suggestion"><div><small>今日研读</small><strong>${esc(pick.title)}</strong>
+ <p>${esc(pick.reason)}</p></div><div class="read-line">${readButton('focus:'+pick.k,'查看材料','on')}
+ ${rec.length>1?readButton('another:'+pick.k,'换一个','link'):''}</div></aside>`
+}
+
+async function openReadingFocus(k,wrongId){
+ if(['edit','note'].includes(shelf.mode)){render(14);return toast('请先保存或取消拾页草稿')}
+ const focus=await readingApi('focus',{k,wrongId})
+ resetReadingSelection()
+ shelf.doc=null;shelf.ref=null;shelf.focus=focus;shelf.mode='focus'
+ focus.sources.forEach(s=>{s.include=!s.id.startsWith('mistake:')})
+ render(14)
+}
+function readingFocus(){
+ const f=shelf.focus
+ const reason=S.learning.reading?.find(t=>t.k===f.k)?.reason
+ const planned=effectivePlan(S.calendar.tomorrow)?.items.some(t=>t.readingK===f.k)
+ return `<div class="read-line">${readButton('back','‹ 返回资料','link')}
+ <small class="read-meta">${esc(f.subject)} · ${esc(f.level)}</small></div>
+ <h2>${esc(f.title)}</h2>
+ <p class="read-meta">${esc(reason||'先独立判断，再对照证据。')}</p>
+ <div class="read-focus-list">${f.sources.map((s,i)=>`<div><label>
+ <input type="checkbox" data-source="${i}" ${s.include?'checked':''}><strong>${esc(s.title)}</strong></label>
+ <details><summary>${esc(s.platform)} · 查看将发送的 ${s.preview.length} 字</summary><div>${esc(s.preview)}</div></details></div>`).join('')}</div>
+ <p class="read-meta">${f.sources.length===1?'只找到当前知识点，可导入更多相关材料。':''}点「开始研读」后，勾选的摘录会发送给模型。修改勾选后请重新开始。</p>
+ <div class="read-line">${readButton('beginFocus','开始研读','primary')}
+ ${readButton('schedule',planned?'查看明日复测':'安排明日复测','on')}</div>`
+}
+function beginReadingFocus(){
+ const f=shelf.focus,chosen=f.sources.filter(s=>s.include)
+ if(!chosen.some(s=>!s.id.startsWith('mistake:')))return toast('请至少选一份知识点、讲义或收藏作为依据')
+ if(window.isHarnessStreaming())return toast('请等待当前回复结束')
+ shelf.selected.clear()
+ for(const {id,title,range,version} of chosen)shelf.selected.set(id,{id,title,range,version})
+ syncReadingControls()
+ const wrong=chosen.some(s=>s.id.startsWith('mistake:'))
+ const goal=({L1:'区分容易混淆的选项',L2:'闭卷组织得分要点',L3:'换情境判断规则是否适用'})[f.level]||'说清判断依据'
+ const task=wrong?'先沿我的实际错答找第一处判断分岔。只问我一个能确认错因的问题，不要猜我的想法。':'先出一个能暴露误解的短情境，只问我会怎样判断和为什么，不给出答案。'
+ return window.sendToHarness('带我研读「'+f.title+'」，目标是'+goal+'。'+task+'等我回答后，再引用原文讲清我卡住的一步，最后只改变一个条件让我重新判断。材料不足时指出缺口。')
+}
+async function planReadingCheck(){
+ const f=shelf.focus
+ S=await api('state')
+ if(view!==14||shelf.focus!==f||shelf.mode!=='focus')return
+ const day=S.calendar.tomorrow
+ refreshDayDraft(day)
+ const draft=daily(day)
+ pickerOpen=false;editIndex=-1
+ if(!draft.plan.items.some(t=>t.readingK===f.k)){
+  draft.plan.items.push({kind:'做题',readingK:f.k,id:'',title:'研读复测 · '+f.title,part:'客观题',min:10,goal:'独立完成新题，说出影响判断的条件。无关联新题时用知识点生成变式。',done:false})
+  draft.dirty=true
+ }
+ openCanvasDirective({view:'calendar',day,calView:'day'})
+ if(draft.dirty)toast('已放入明日草稿，确认时间后请保存日程')
+}
+async function startReadingCheck(k,day){
+ if(drillBusy||eqPosting)return toast('请等待当前提交完成')
+ const {question,node,scheduled}=await readingApi('check',{k,day})
+ if(scheduled)return toast('复测安排在 '+scheduled+'，请当天再来独立作答')
+ if(question){
+  eqOnly={...question,readingK:k};eqTopicK=null;eqSubj=eqSrc=eqType='全部';eqQuery=''
+  delete eqPicks[question.id];delete eqRevealed[question.id];delete eqResult[question.id]
+  examBankItems=null;quizTab=1;render(2)
+  return toast('研读复测 · '+question.label)
+ }
+ if(!availableAigTracks().includes(node.track))return toast('请在设置中启用对应的考试科目')
+ selectAigTrack(node.track)
+ Object.assign(drillForm,{k,readingK:k,readingSelection:[{id:node.id,version:node.version}],multi:false,useWeb:false,text:node.title+' · 研读复测',quote:''})
+ quizTab=6;render(2)
+ toast('没有未答的关联选择题，请核对知识点后生成变式')
+}
 function readingList(){
  const tabs=['收藏','导入资料','知识点','星标','归档']
  const shown=shelf.rows.filter(r=>{
@@ -90,6 +166,7 @@ function readingList(){
  return `<div class="read-line"><form id="readSearch"><input type="search" placeholder="搜标题、正文、收藏夹或标签" aria-label="查找资料" value="${esc(shelf.query)}"><button>搜索</button></form>
  ${readButton('import','导入')+readButton('new','＋ 摘录','primary')}</div>
  <nav class="read-line read-tabs">${tabs.map(t=>readButton('tab:'+t,t,shelf.tab===t?'on':'link')).join('')}</nav>
+ ${readingSuggestions()}
  ${shelf.errors.map(e=>'<p>'+esc(e.file+' · '+e.error)+'</p>').join('')}
  <p class="read-meta">${shelf.query?readButton('clear','清除搜索','link')+' · ':''}${shown.length} 份 · 勾选后在主对话提问，最多 6 份</p>
  ${shown.map(r=>`<div class="read-row">${readingPick(r)}
@@ -105,9 +182,10 @@ document.addEventListener('input',e=>{
 })
 function readingPage(){
  const d=shelf.doc,ref=shelf.ref
- const back=readButton('back','‹ 返回资料','link')
+ const back=shelf.focus&&shelf.mode!=='focus'?readButton('resume','‹ 返回研读','link'):readButton('back','‹ 返回资料','link')
  const snapshot=ref?`<aside class="read-snapshot"><strong>原文已变更或不可用 · 当时引用的摘录</strong><p>${esc(ref.title+' · '+ref.loc)}</p>${esc(ref.quote)}</aside>`:''
  let html=''
+ if(shelf.mode==='focus')html=readingFocus()
  if(shelf.mode==='list')html=readingList()
  if(shelf.mode==='snapshot')html=back+snapshot
  if(shelf.mode==='import')html=`${back}<h2>导入资料</h2>
@@ -180,6 +258,11 @@ document.addEventListener('submit',async e=>{
 })
 document.addEventListener('change',async e=>{
  const el=e.target
+ if(el.dataset.source!=null&&el.closest('.read-focus-list')){
+  shelf.focus.sources[+el.dataset.source].include=el.checked
+  resetReadingSelection()
+  return
+ }
  if(el.dataset.pick){
   const id=el.dataset.pick
   if(el.checked){
@@ -208,12 +291,27 @@ document.addEventListener('click',async e=>{
  const el=e.target.closest('[data-read]')
  if(!el)return
  const a=el.dataset.read,d=shelf.doc
+ if(a.startsWith('focus:')){
+  const [,k,wrongId]=a.split(':')
+  return openReadingFocus(+k,wrongId?+wrongId:undefined)
+ }
+ if(a.startsWith('another:')){
+  const choices=S.learning.reading
+  shelf.recommended=choices[(choices.findIndex(t=>t.k===+a.slice(8))+1)%choices.length].k
+  return refreshReader()
+ }
+ if(a==='resume'){
+  shelf.doc=shelf.ref=null;shelf.mode='focus'
+  return refreshReader()
+ }
+ if(a==='beginFocus')return beginReadingFocus()
+ if(a==='schedule')return planReadingCheck()
  if(a.startsWith('remove:')){shelf.selected.delete(a.slice(7));return syncReadingControls()}
  if(a==='reset')return resetReadingSelection()
  if(a==='back'||a==='clear'||a.startsWith('tab:')){
   if(a==='clear')shelf.query=''
   if(a.startsWith('tab:'))shelf.tab=a.slice(4)
-  shelf.doc=shelf.ref=null;shelf.mode='list'
+  shelf.focus=shelf.doc=shelf.ref=null;shelf.mode='list'
   return loadShelf()
  }
  if(a==='new'||a==='edit'||a==='import'){

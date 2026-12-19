@@ -26,7 +26,7 @@ export function checkPlan(input,activeCatalog=catalog){
  if(!Number.isInteger(start)||start<0||start>=1440||!Number.isInteger(budget)||budget<5||budget>1440-start)fail('请检查开始时间和可用分钟，计划需在当天结束')
  if(!Array.isArray(items)||items.length>30)fail('最多排 30 段')
  let time=start
- const list=items.map(({kind,id,title,part,min,goal,done})=>{
+ const list=items.map(({kind,id,title,part,min,goal,done,readingK})=>{
   const cleanTitle=String(title||'').trim().slice(0,120)
   const target=id&&Object.hasOwn(activeCatalog,id)&&activeCatalog[id]
   if(!['学习','背诵','做题','休息'].includes(kind))fail('请选择任务类型')
@@ -41,7 +41,8 @@ export function checkPlan(input,activeCatalog=catalog){
   if(kind==='做题'&&target&&!part)fail('请选择题型')
   if(!Number.isInteger(min)||min<1||min>720)fail('请检查每段时长')
   time+=min
-  return {kind,id:kind==='休息'?'':(target?id:''),title:kind==='休息'?'':(target?'':cleanTitle),part:kind==='做题'?(part||'整卷'):'',min,goal:String(goal||'').slice(0,180),done:done===true}
+  const check=kind==='做题'&&!target&&Number.isSafeInteger(readingK)&&readingK>=0
+  return {...(check?{readingK}:{}),kind,id:kind==='休息'?'':(target?id:''),title:kind==='休息'?'':(target?'':cleanTitle),part:kind==='做题'?(part||'整卷'):'',min,goal:String(goal||'').slice(0,180),done:done===true}
  })
  if(time-start>budget)fail('超出 '+(time-start-budget)+' 分钟，请缩短任务或增加可用时间')
  return {start,budget,items:list}

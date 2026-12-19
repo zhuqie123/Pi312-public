@@ -467,6 +467,7 @@ function kbDocumentHtml(){
    btn('抽背','train'+t.k,'primary')+
    btn('测变式','kbVar:'+t.k,'on')+
    btn('按我的进度讲','piOral'+t.k,'link')+
+   (!kbMdEdit&&!t.archived&&!t.demoOnly?readButton('focus:'+t.k,'研读资料','link'):'')+
   '</div></div>'+
   (kbMdEdit
    ? '<div class="kb-md-editor">'+
@@ -772,7 +773,7 @@ function mistakeBookPage(embedded=false){
       btn('变式验收','mb:var:'+m.id,'on')+
       (m.topicK!=null&&item(m.topicK)?btn('查看考点','kbsel'+m.topicK,'secondary'):btn('关联考点','mb:kb:'+m.id,'secondary'))+
       (m.status==='active'?btn('已消灭','mb:pass:'+m.id,''):btn('重激活','mb:reopen:'+m.id,''))+
-      (m.topicK!=null&&item(m.topicK)?btn('原节点','read'+m.topicK,'link'):'')+
+      (m.status==='active'&&m.topicK!=null&&item(m.topicK)&&!item(m.topicK).archived?readButton('focus:'+m.topicK+':'+m.id,'研读错因','link'):'')+
       btn('删','mb:del:'+m.id,'link')+
      '</div>'+
     '</div>'+
@@ -1068,10 +1069,10 @@ async function studioClick(a,i){
   if(!current)return toast('请重新打开题目')
   eqPosting=true
   try{
-   const result=await api('exam-attempt',{id:+qid,key:current.key,pick:eqPicks[qid],reason:$('#examWhy'+qid)?.value,request:crypto.randomUUID(),assisted:!!eqAssisted[qid]})
+   const result=await api('exam-attempt',{id:+qid,key:current.key,readingK:eqOnly?.key===current.key?eqOnly.readingK:undefined,pick:eqPicks[qid],reason:$('#examWhy'+qid)?.value,request:crypto.randomUUID(),assisted:!!eqAssisted[qid]})
    eqResult[qid]=result;eqRevealed[qid]=true
    S=await api('state');kitCache=null;window.renderHarnessWelcome?.()
-   toast(result.correct==null?'已保存到错题本的待核对区，不计正确率':result.pending?'已加入错题本 · '+result.due+' 再练':'已记录本次作答')
+   toast(result.reviewDue?'已记录 L1 复测 · 下次复习 '+result.reviewDue:result.correct==null?'已保存到错题本的待核对区，不计正确率':result.pending?'已加入错题本 · '+result.due+' 再练':'已记录本次作答')
   }finally{eqPosting=false}
   const card=$('[data-question="'+Number(qid)+'"]')
   if(card){

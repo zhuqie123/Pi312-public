@@ -170,7 +170,10 @@
       }
       const calTitle=cv==='month'?(recal.needsRecalibration?'新月校准':'月度规划'):cv==='week'?'本周规划':'今日安排'
       const cards={
-        14:readingSelection().length?{
+        14:shelf.mode==='focus'&&!readingSelection().length?{
+          tag:'拾页 · 研读准备',title:'先看材料，再独立判断',
+          body:'展开右侧摘录核对内容，点「开始研读」后我会先问一个问题。需要分析错因时，可勾选错题和当时的作答。',chips:[]
+        }:readingSelection().length?{
           tag:'拾页 · 仅用所选材料',title:'从原文到考场',
           body:'点击回答里的编号，可以回到对应段落。',
           chips:[['这段会怎么考','从所选材料中找出一个可考的判断条件，说明考场上如何辨认，并给出原文依据。'],['辨析易混点','对照所选材料中的相近概念，找出能改变答案的条件，注明出处。']]
@@ -988,6 +991,7 @@
     if(fsPane==='canvas')window.setFullscreenPane?.('')
     return sendMessage(prompt,null,{...window.getUiContext(),teach:mode,review,k})
   }
+  window.isHarnessStreaming=()=>streaming
   window.sendToHarness = prompt => {
     if ($('#hShell').classList.contains('fs-canvas')) window.setFullscreenPane?.('')
     if (!window.hasModelKey?.()) {

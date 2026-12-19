@@ -43,6 +43,21 @@ export function createLearning({db,run,all,date}){
    key,date(),q.source,q.qnum,q.subject,q.qtype,choice,answer?+ok:null,+pending,due,+!!assisted,request,String(reason||'').trim().slice(0,500))
   return all('select * from exam_evidence where id=?',r.lastInsertRowid)[0]
  }
+ // Use only stored links, never the fuzzy search fallback, for a graded transfer check.
+ function untried(k){
+  const candidates=all(`select q.* from exam_questions q
+   where q.qtype in ('单选','多选') and q.answer<>''
+   and exists (select 1 from json_each(q.kb_ks) where value=?)
+   order by json_array_length(q.kb_ks),q.id`,k)
+  for(const q of candidates){
+   if(!canonical(q.answer,JSON.parse(q.options).length,q.qtype))continue
+   const key=questionKey(q)
+   if(!all('select 1 from exam_evidence where fingerprint=? limit 1',key).length){
+    return {id:q.id,key,label:q.source+' · 第 '+q.qnum+' 题'}
+   }
+  }
+  return null
+ }
  function summary(desk,calendar,bankSummary){
   const active=desk.list.filter(t=>!t.archived)
   const due=active.filter(t=>t.count&&t.due<=date()).sort((a,b)=>b.score-a.score)
@@ -63,12 +78,12 @@ export function createLearning({db,run,all,date}){
   if(dueExams.length)next.push({type:'retry',id:dueExams[0].id,key:dueExams[0].key,label:dueExams[0].label,reason:'上次答错或借助了提示，今天先独立重做。'})
   if(due.length)next.push({type:'recall',k:due[0].k,label:due[0].name,reason:due[0].last?.detail?.high?'上次很有把握却选错了，先说出判断依据。':'已到复习日，先闭卷回忆，再核对要点。'})
   const slot=calendar.todayPlan?.items.find(t=>!t.done&&t.kind!=='休息')
-  if(slot)next.push({type:'slot',slot,label:catalog[slot.id]?.label||slot.kind,reason:'今天日程中尚未完成的第一项。'+(slot.goal||'')})
+  if(slot)next.push({type:'slot',slot,label:slot.title||catalog[slot.id]?.label||slot.kind,reason:'今天日程中尚未完成的第一项。'+(slot.goal||'')})
   if(!next.length)next.push({type:'plan',label:'安排下一次学习',reason:'从可用时间、备考阶段和最近一次困难开始。'})
   const scored=recent.filter(x=>!x.assisted&&x.correct!=null)
   return {next,waiting,paused:desk.paused,routes,dueKs:due.map(t=>t.k),dueExams:dueExams.length,retries,
    exams:{attempts:recent.length,independent:scored.length,right:scored.filter(x=>x.correct).length,missing:retries.filter(x=>x.id==null).length},
    sources:bankSummary.sources.map(x=>x.name)}
  }
- return {record,summary}
+ return {record,summary,untried}
 }

@@ -41,6 +41,7 @@ function nextStep(){
    '<p class="today-reason">'+esc(recal.needsRecalibration?recal.reason:curMonthPlan?('本月 '+curMonthPlan.phase+' · 已掌握 '+monthMastered+'/'+monthTotal):n.reason)+'</p>'+
    '<div class="today-cta-row">'+
     btn(primaryLabel,'path:next','primary')+
+    (l.reading?.length?readButton('focus:'+l.reading[0].k,'研读薄弱点','secondary'):'')+
     (recal.needsRecalibration?'<button type="button" class="secondary" data-day="rmPiAdjust">校准本月</button>':n.type==='plan'?'<button type="button" class="secondary" data-starter="0">学情摸底</button>':btn('日历','path:plan','secondary'))+
    '</div>'+
    '<div class="today-metrics">'+
@@ -58,7 +59,8 @@ function nextStep(){
   '</div>'+
  '</div>'
 }
-function launchSlot(t){
+function launchSlot(t,day=S.today){
+ if(t?.readingK!=null)return startReadingCheck(t.readingK,day)
  if(!t||t.kind==='休息')return
  const c=S.calendar.catalog[t.id]
  if(!c)return toast('请检查日历目录')

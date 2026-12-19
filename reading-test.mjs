@@ -3,8 +3,9 @@ import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
-import {createReadingRoom,readingTurn,citedReading} from './shiye.mjs'
+import {readingPriorities,createReadingRoom,readingTurn,citedReading} from './shiye.mjs'
 import {drills} from './drills.mjs'
+import {checkPlan} from './calendar.mjs'
 
 const dir=mkdtempSync(join(tmpdir(),'yanpi-reading-'))
 const db=new DatabaseSync(':memory:')
@@ -66,6 +67,39 @@ try{
  const preview=await service.handle({op:'preview',readingSelection:selection,track:'politics',useWeb:true,text:'判断',quote:'其他材料'},{list:[]})
  assert.deepEqual(preview.refs.map(r=>r.body),['工作记忆'])
  assert.equal(preview.meta.useWeb,false)
+ // No self-reported mastery, unrelated files or private notes in suggested evidence.
+ const target={k:0,name:'工作记忆',subject:'普心',answer:'暂时保持与加工',level:'L2',count:1,due:date(),vault:'major'}
+ const error={id:9,topicK:0,status:'active',wrongCount:2,highConf:true,stem:'判断要用哪个条件？',options:['保持','加工'],myAnswer:'A',reason:'只看容量',rightAnswer:'参考答案保密',analysis:'解析保密'}
+ const unused={...target,k:3,count:0}
+ const candidates={list:[unused,{...target,k:1,archived:true},{...target,k:2},target]}
+ const wrongByK=new Map([[0,{n:1,errors:2,high:1,due:date()}]])
+ const picks=readingPriorities(candidates,wrongByK,date())
+ assert.deepEqual(picks.map(p=>p.k),[0,2])
+ assert.deepEqual(readingPriorities({...candidates,paused:true},wrongByK,date()),[])
+ const linked=createReadingRoom({dir,date,all,topics:()=>[target],mistakes:{getById:i=>i===9?error:null,list:()=>[error]}})
+ insert('PDF 第 3 页 · 片段 1','工作记忆的加工环节')
+ const pack=await linked.handle({op:'focus',k:0})
+ assert.deepEqual(pack.sources.map(r=>r.platform),['知识点','学生作答，不能作为标准答案','zhihu','导入资料'])
+ assert.doesNotMatch(JSON.stringify(pack),/保密|私人|未选正文/)
+ await assert.rejects(linked.handle({op:'focus',k:0,wrongId:10}),/关联/)
+ const scoped=linked.excerpts(pack.sources,'加工')
+ assert.match(readingTurn(scoped,'判断'),/只看容量/)
+ assert.doesNotMatch(readingTurn(scoped,'判断'),/保密|私人|未选正文/)
+ assert.match(scoped.citations.at(-1).loc,/第 3 页/)
+ for(const part of scoped.citations){
+  const d=await linked.handle({op:'read',id:part.id})
+  assert.equal(d.body.slice(part.start,part.start+part.quote.length),part.quote)
+ }
+ assert.doesNotMatch(readingTurn(linked.excerpts(pack.sources.filter(s=>s.id!=='mistake:9'),'判断'),'研读'),/只看容量/)
+ const params={op:'preview',track:'major',k:0,readingK:0,text:'研读复测',readingSelection:[{id:'kb:0',version:pack.sources[0].version}]}
+ const checks=drills({readingRoom:linked,db,all,run,date,searchAll:()=>assert.fail()})
+ const ready=await checks.handle(params,{list:[target]})
+ assert.equal(ready.meta.topicK,0)
+ assert.equal((await checks.handle({...params,readingSelection:pack.sources},{list:[target]})).meta.topicK,undefined)
+ const slot={kind:'做题',title:'研读复测 · 工作记忆',min:10,readingK:0}
+ const plan=checkPlan({start:540,budget:30,items:[slot,{...slot,kind:'休息'}]})
+ assert.equal(plan.items[0].readingK,0)
+ assert(!('readingK' in plan.items[1]))
  const path=join(dir,'拾页',updated.file),raw=readFileSync(path,'utf8')
  writeFileSync(path,raw.replace('加工信息','改变信息'))
  await assert.rejects(api('save',{id,version:updated.version,body:'覆盖'}),/外部修改/)
