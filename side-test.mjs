@@ -260,7 +260,11 @@ try{
   assert.match(isolated,/负强化使行为增加/)
   assert.doesNotMatch(isolated,/普通对话|HARNESS_MEMORY_PROTOCOL|末尾追问/)
   assert(isolated.length<2600)
-  await teach('上下文验证：行为频率呢？',reader,thread)
+  const stored=(await req('sessions',{op:'get',sessionId:thread})).messages.at(-1).reading
+  const restored=await req('reading',{op:'resume',selection:stored.selection})
+  assert.equal(restored.sources[0].id,article.id)
+  assert.equal(contextRequests.length,1)
+  await teach('上下文验证：行为频率呢？',{canvas:'reading',selection:restored.sources},thread)
   assert.match(JSON.stringify(contextRequests[1].messages),/试着说明行为频率/)
   await teach('上下文验证：我想问一下，为什么？',null,thread)
   assert.equal(autoMemCalls,1)

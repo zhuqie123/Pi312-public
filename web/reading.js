@@ -69,6 +69,28 @@ async function viewReading(id,ref=null){
  refreshReader()
  if(ref)$('#readingHit')?.scrollIntoView({block:'center'})
 }
+async function resumeReading(reading,button){
+ if(['edit','note','import'].includes(shelf.mode)){
+  render(14)
+  return toast('请先完成或取消当前的拾页操作')
+ }
+ button.disabled=true
+ try{
+  const {doc,sources}=await readingApi('resume',{selection:reading.selection})
+  // A session change detaches the button. Do not apply a late response to another chat.
+  if(!button.isConnected||window.isHarnessStreaming()||view===14&&shelf.selected.size)return
+  const range=sources.find(s=>s.id===doc.id).range
+  const ref=range?{id:doc.id,title:doc.title,version:doc.version,loc:'上次选段',start:range.start,quote:doc.body.slice(range.start,range.end)}:
+   reading.refs.find(r=>r.id===doc.id)
+  Object.assign(shelf,{mode:'reader',doc,ref,focus:null})
+  setReadingSources(sources)
+  render(14)
+  $('#readingHit')?.scrollIntoView({block:'center'})
+  showReadingChat()
+  $('#hInput').focus()
+ }catch(err){toast(err.message)}
+ finally{button.disabled=false}
+}
 async function openReadingCitation(ref){
  if(shelf.mode==='edit'||shelf.mode==='note'){render(14);return toast('请先保存或取消拾页草稿')}
  if(view!==14||fsPane==='chat')render(14)
@@ -109,10 +131,10 @@ async function openReadingFocus(k,wrongId){
  if(['edit','note'].includes(shelf.mode)){render(14);return toast('请先保存或取消拾页草稿')}
  const focus=await readingApi('focus',{k,wrongId})
  shelf.doc=null;shelf.ref=null;shelf.focus=focus;shelf.mode='focus'
- selectFocusSources(focus.sources.filter(s=>!s.id.startsWith('mistake:')))
+ setReadingSources(focus.sources.filter(s=>!s.id.startsWith('mistake:')))
  render(14)
 }
-function selectFocusSources(sources){
+function setReadingSources(sources){
  // The preview, composer and request share one selection in stable source order.
  shelf.selected=new Map(sources.map(s=>[s.id,readingEntry(s)]))
 }
@@ -276,7 +298,7 @@ document.addEventListener('change',async e=>{
  const el=e.target
  if(el.dataset.source!=null&&el.closest('.read-focus-list')){
   const source=shelf.focus.sources[+el.dataset.source]
-  selectFocusSources(shelf.focus.sources.filter(s=>s===source?el.checked:focusPicked(s)))
+  setReadingSources(shelf.focus.sources.filter(s=>s===source?el.checked:focusPicked(s)))
   syncReadingControls()
   return
  }
@@ -328,7 +350,7 @@ document.addEventListener('click',async e=>{
   return refreshReader()
  }
  if(a==='resume'){
-  selectFocusSources(shelf.focus.sources.filter(focusPicked))
+  setReadingSources(shelf.focus.sources.filter(focusPicked))
   shelf.doc=shelf.ref=null;shelf.mode='focus'
   return refreshReader()
  }

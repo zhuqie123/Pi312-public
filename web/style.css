@@ -435,7 +435,8 @@ body.harness-body{overflow:hidden;height:100dvh;background:var(--bg)}
 .msg-md code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;background:var(--soft);border:1px solid var(--edge);padding:1px 5px;border-radius:5px}
 .md-gap{height:6px}.cite{color:var(--link);font-weight:600;margin-left:1px}
 .typing{color:var(--sub);font-size:14px}
-.msg-actions{display:flex;gap:12px;margin-top:6px}
+.msg-actions{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:6px}
+.h-chat:has(#readingScope:not([hidden])) [data-resume-reading]{display:none}
 .msg-actions button{font-size:12px;padding:2px 0}
 
 /* Codex-style Tool Execution Cards */

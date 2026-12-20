@@ -286,6 +286,7 @@
           ${m.reading&&!m.reading.refs.length?'<small class="muted">本次回复没有可定位的引文</small>':''}
           ${!m.streaming && m.content ? `<div class="msg-actions">
             ${m.canvas ? '<button type="button" class="link" data-open-canvas="' + esc(JSON.stringify(m.canvas)) + '">查看详情 ↗</button>' : ''}
+            ${m===chatMessages.at(-1)&&m.reading?.selection?.length?`<button type="button" class="link" data-resume-reading>继续研读${m.reading.selection.some(s=>s.id.startsWith('mistake:'))?'（含错答）':''}</button>`:''}
             <button type="button" class="link" data-save-msg="${m.id || 0}">存到知识库</button>
           </div>` : ''}
         </div>
@@ -945,6 +946,8 @@
       try { openCanvasDirective(JSON.parse(openCanvasBtn.dataset.openCanvas)) } catch {}
       return
     }
+    const resume=e.target.closest('[data-resume-reading]')
+    if(resume&&!streaming)return resumeReading(chatMessages.at(-1).reading,resume)
     const cite=e.target.closest('[data-cite]')
     if(cite){
       const ref=chatMessages.find(x=>x.id===+cite.dataset.mid)?.reading?.refs.find(r=>r.n===+cite.dataset.cite)

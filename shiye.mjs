@@ -241,19 +241,29 @@ export function createReadingRoom({dir,all,date,topics,mistakes,remote=readShiye
   }
   return {k,title:topic.name,level:topic.level||'L1',subject:topic.subject,sources}
  }
- function excerpts(selection,question,previous,{chat=false}={}){
+ function resolveSelection(selection,chat){
   if(!Array.isArray(selection)||!selection.length||selection.length>6)throw Error('请选择 1 至 6 份资料')
   if(chat&&selection.every(s=>String(s.id).startsWith('mistake:')))throw Error('请再选一份知识点、讲义或收藏作为依据')
   if(selection.reduce((sum,x)=>sum+(x.range?x.range.end-x.range.start:0),0)>6000)throw Error('选段合计不能超过 6000 字')
-  const items=selection.map(item=>{
+  return selection.map(item=>{
    const r=read(item.id)
    if(!r.body.trim())throw Error('仅有链接的收藏不能作为学习依据')
    if(item.version&&r.version!==item.version)throw Error('所选资料已修改，请刷新后重新勾选')
-   const range=item.range
+   const range=item.range?{start:item.range.start,end:item.range.end}:undefined
    if(range){
     const {start,end}=range
     if(!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<=start||end>r.body.length||end-start>6000||!item.version)throw Error('划选范围无效，请重选')
    }
+   return {r,range}
+  })
+ }
+ function excerpts(selection,question,previous,{chat=false}={}){
+  const items=resolveSelection(selection,chat)
+  const key=hash(JSON.stringify(items.map(({r,range})=>[r.id,r.version,range])))
+  const prior=previous?.key===key?previous:null
+  const query=/^根据所选摘录整理备考提纲/.test(question)?'':question
+  const citations=[]
+  for(const {r,range} of items){
    let parts
    if(!range)parts=r.parts||chunks(r.body)
    else if(!r.parts)parts=chat?[snippet(r,range.start,range.end)]:chunks(r.body.slice(range.start,range.end),range.start)
@@ -271,21 +281,23 @@ export function createReadingRoom({dir,all,date,topics,mistakes,remote=readShiye
     }
     if(!parts.length)throw Error('所选内容没有可引用的正文')
    }
-   return {r,parts,range}
-  })
-  const key=hash(JSON.stringify(items.map(({r,range})=>[r.id,r.version,range])))
-  const prior=previous?.key===key?previous:null
-  const query=/^根据所选摘录整理备考提纲/.test(question)?'':question
-  const citations=[]
-  for(const {r,parts,range} of items){
    // Explicit selections are also the material shown in the study preview.
    const best=range?parts:chat?focused(r,parts,query,prior,items.length):rank(parts,query,Math.min(5,Math.floor(12/items.length)))
    for(const p of best)citations.push({n:citations.length+1,id:r.id,title:r.title,platform:r.platform,version:r.version,start:p.start,loc:p.loc,quote:p.body,...(p.pivot!=null?{pivot:p.pivot}:{})})
   }
-  return {key,citations}
+  // Save only versioned pointers, including sources that the reply did not cite.
+  const pointers=chat?items.map(({r,range})=>({id:r.id,version:r.version,range})):undefined
+  return {key,citations,selection:pointers}
  }
  async function handle(p){
   switch(p.op){
+   case 'resume':{
+    const items=resolveSelection(p.selection,true)
+    if(p.selection.some(s=>!s.version))throw Error('缺少原始版本，请重新勾选资料')
+    const {parts,...doc}=items.find(({r})=>!r.id.startsWith('mistake:')).r
+    const sources=items.map(({r,range})=>({id:r.id,title:r.title,version:r.version,range}))
+    return {doc,sources}
+   }
    case 'focus':return focus(p.k,p.wrongId)
    case 'list':return list(p.query)
    case 'read':{const {parts,...doc}=read(p.id);return doc}
@@ -412,5 +424,5 @@ export function citedReading(scope,answer){
  const used=new Set([...answer.matchAll(/\[(\d+)\]/g)].map(m=>Number(m[1])))
  const refs=scope.citations.filter(x=>used.has(x.n))
  const anchors=scope.citations.filter(c=>!refs.some(r=>r.id===c.id)).map(c=>({id:c.id,start:c.start,length:c.quote.length,loc:c.loc,pivot:c.pivot}))
- return {key:scope.key,refs,anchors,invalid:[...used].filter(n=>!refs.some(x=>x.n===n))}
+ return {key:scope.key,selection:scope.selection,refs,anchors,invalid:[...used].filter(n=>!refs.some(x=>x.n===n))}
 }
