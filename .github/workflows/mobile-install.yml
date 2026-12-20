@@ -20,6 +20,17 @@ jobs:
           name: Android-preview
           path: out/*.apk
           retention-days: 7
+      - name: Install on Android 15 and open without network
+        run: bash mobile/android/verify.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-install-check
+          path: |
+            ${{ runner.temp }}/Android.png
+            ${{ runner.temp }}/device.xml
+            ${{ runner.temp }}/device.log
+          retention-days: 7
   iphone:
     runs-on: macos-15
     timeout-minutes: 12
@@ -35,6 +46,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build
           folder="$RUNNER_TEMP/phone/Build/Products/Release-iphoneos"
           test -e "$folder/YanPi.app/InterviewBank.json"
+          plutil -lint "$folder/YanPi.app/PrivacyInfo.xcprivacy"
           lipo "$folder/YanPi.app/YanPi" -verify_arch arm64
           mkdir Payload
           ditto "$folder/YanPi.app" Payload/YanPi.app
