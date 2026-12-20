@@ -16,3 +16,16 @@ node_modules/
 .DS_Store
 .vscode/
 .idea/
+*.keystore
+*.jks
+*.pfx
+*.mobileprovision
+*.ipa
+*.apk
+*.xcarchive/
+*.dmg
+*.pkg
+*.deb
+out/
+gateway/public/
+gateway/credentials

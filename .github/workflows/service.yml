@@ -1,0 +1,40 @@
+name: Hosted YanPi and update checks
+on:
+  push:
+    branches: [codex/ios-reader, main]
+    paths: ['gateway/**','release/**','web/release.js','updates*.mjs','mobile/web/**','mobile/build.mjs','.github/workflows/service.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  service:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: node --test gateway/gateway.test.mjs updates-test.mjs
+      - run: |
+          node release/server-bundle.mjs out/service
+          node release/verify-server.mjs out/service
+          node --check release/draft.mjs
+          node --check release/receipt.mjs
+          bash -n release/mac.sh
+      - name: Parse the Windows release script
+        shell: pwsh
+        run: |
+          $errors = $null
+          $tokens = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/release/windows.ps1", [ref] $tokens, [ref] $errors)
+          if ($errors.Count) { throw $errors }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YanPi-service
+          path: out/service
+          if-no-files-found: error
+          retention-days: 7

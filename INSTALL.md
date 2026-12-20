@@ -12,8 +12,10 @@
 
 **本机数据**　电脑安装版已含运行环境，沿用 Pi312 数据目录。Windows 在 `%LOCALAPPDATA%\Pi312`，Mac 在 `~/Library/Application Support/Pi312`，Linux 默认在 `~/.local/share/Pi312`。源码运行的「个人数据」目录需单独备份。手机主屏幕版和 APK 支持拾页正文、复习卡、复试、备份导入导出。两者可用 JSON 备份迁移，恢复会替换本机记录。不同设备和不同安装方式不会自动同步。AI 需联网，按需连接支持跨域的 HTTPS 接口，密钥仅在当前页面使用。
 
+**远程更新**　电脑端可在设置里检查正式版本，Android 在设置中查看官方发布，iPhone 原生版由 Apple 分发。网页版会提示重新打开完成更新。研pi服务接入码和自带 API Key 均可在设置中配置。
+
 ## 构建
 
 - 桌面版见 [Desktop installers](.github/workflows/desktop-install.yml)。在干净检出中使用 Node 24 和锁定依赖，产物在 `out/`。
-- 主屏幕版运行 `node mobile/build.mjs`，将 `mobile/dist/` 放在专用 HTTPS 站点的根目录。Android 和浏览器测试见 [Mobile installers](.github/workflows/mobile-install.yml)。
+- 主屏幕版和下载中心运行 `node release/build-site.mjs out/web`，将 `out/web/` 放在专用 HTTPS 站点的根目录。Android 和浏览器测试见 [Mobile installers](.github/workflows/mobile-install.yml)。
 - [原生 iPhone 版](ios/README.md) 支持 PDF 和可选的阅读位置接力。未签名 IPA 只能供开发使用。在已登录 Xcode 的 Mac 上配置 Apple Developer 团队，运行 `YANPI_TEAM_ID=你的团队编号 bash ios/archive.sh` 生成本地归档。通过 Xcode Organizer 签名分发，归档脚本不会上传。

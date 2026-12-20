@@ -1,0 +1,16 @@
+# 复制到服务器私有配置目录。不要把填好的文件提交到 Git。
+YANPI_PUBLIC_URL=https://ai.example.com
+YANPI_PORT=8787
+YANPI_LEDGER=/var/lib/yanpi/usage.sqlite
+# 填实际使用的完整网页来源，多个来源用逗号分开。Android 保留第一项。
+YANPI_ORIGINS=https://appassets.androidplatform.net
+# deepseek 或 bailian。百炼采用北京地域的兼容接口。
+YANPI_PROVIDER=deepseek
+YANPI_MODEL=
+DEEPSEEK_API_KEY=
+DASHSCOPE_API_KEY=
+# 每百万 Token 的人民币价格，按实际模型、上下文档位和计价规则填写。
+YANPI_INPUT_CNY=
+YANPI_OUTPUT_CNY=
+# 运营方自行设置的每日预算，单位为元。
+YANPI_DAY_CNY=20

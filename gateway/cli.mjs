@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url'
+import { website } from './site.mjs'
 import { resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { Meter,integer } from './meter.mjs'
@@ -14,7 +16,7 @@ try {
     case 'serve': {
       const config=configFrom(env)
       const port=integer(env.YANPI_PORT||8787,'端口',65535)
-      const server=gateway(config,meter)
+      const server=gateway(config,meter,fetch,website(fileURLToPath(new URL('./public/',import.meta.url))))
       server.listen(port,'127.0.0.1',()=>console.log('研pi 网关已启动 http://127.0.0.1:'+port))
       server.on('close',()=>meter.close())
       for (const event of ['SIGTERM','SIGINT']) process.once(event,()=>server.close())

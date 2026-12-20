@@ -4,6 +4,8 @@
 
 [学习架构与边界](ARCHITECTURE.md) · [各平台安装](INSTALL.md) · [旧版启动脚本](desktop/START.txt) · [iPhone 版](ios/README.md) · [单选命题规范](agent-kit/skills/item-writer/SKILL.md)
 
+[自托管网页版和 AI 网关](gateway/README.md) · [正式签名与远程更新](release/README.md)
+
 ## 从源码运行
 
 1. 安装 [Node.js](https://nodejs.org/zh-cn/download) 24.13 或以上版本。已有 Node.js 的同学可以用 `node -v` 查看版本。

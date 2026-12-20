@@ -22,7 +22,7 @@ async function read(req) {
   catch { throw new Fault(400,'请求格式有误。') }
 }
 
-export function gateway(config, meter, upstream=fetch) {
+export function gateway(config, meter, upstream=fetch, serveWeb=null) {
   async function route(req,res) {
     res.setHeader('Cache-Control','no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
@@ -32,6 +32,7 @@ export function gateway(config, meter, upstream=fetch) {
       res.setHeader('Vary','Origin')
       res.setHeader('Access-Control-Allow-Origin',origin)
     }
+    if (serveWeb?.(req,res)) return
     if (req.method==='GET' && req.url==='/healthz') return json(res,200,{ok:true})
     const path=req.url
     if (!['/v1/chat/completions','/v1/usage'].includes(path)) throw new Fault(404,'接口不存在。')

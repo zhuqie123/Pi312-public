@@ -1,0 +1,26 @@
+[Unit]
+Description=YanPi hosted web app and metered AI gateway
+After=network-online.target
+
+[Service]
+User=yanpi
+Group=yanpi
+EnvironmentFile=/etc/yanpi/credentials
+WorkingDirectory=/opt/yanpi
+ExecStart=/usr/bin/node /opt/yanpi/cli.mjs serve
+Restart=on-failure
+RestartSec=5
+StateDirectory=yanpi
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+RestrictSUIDSGID=true
+TimeoutStopSec=70
+
+[Install]
+WantedBy=multi-user.target
