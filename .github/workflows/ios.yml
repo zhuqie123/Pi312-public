@@ -24,7 +24,28 @@ jobs:
       - name: Test study logic
         run: swift test
       - name: Build for iPhone Simulator
+        if: ${{ !cancelled() }}
         run: |
           xcodebuild -project YanPi.xcodeproj -scheme YanPi -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/YanPi" CODE_SIGNING_ALLOWED=NO build
+            -derivedDataPath "$RUNNER_TEMP/YanPi" CODE_SIGN_IDENTITY=- build
+      - name: Launch the sample library
+        run: |
+          phone=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          print(next(d["udid"] for runtime in reversed(devices) if ".iOS-" in runtime
+                     for d in devices[runtime] if d["name"].startswith("iPhone")))')
+          xcrun simctl bootstatus "$phone" -b
+          app="$RUNNER_TEMP/YanPi/Build/Products/Debug-iphonesimulator/YanPi.app"
+          xcrun simctl install "$phone" "$app"
+          xcrun simctl launch "$phone" com.zhuqie123.yanpi
+          sleep 5
+          xcrun simctl spawn "$phone" launchctl list | grep 'application.com.zhuqie123.yanpi'
+          xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/Library.png"
+      - name: Keep the sample screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: iPhone-library
+          path: ${{ runner.temp }}/Library.png
+          retention-days: 7

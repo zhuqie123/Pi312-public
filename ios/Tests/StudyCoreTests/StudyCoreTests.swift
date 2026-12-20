@@ -8,6 +8,8 @@ final class StudyCoreTests: XCTestCase {
 
     func testUTF16SelectionValidatesBothEnds() {
         XCTAssertEqual(span.text(in: body), "工作记忆")
+        XCTAssertNil(Passage(NSRange(location: 0, length: 1)).text(in: "e\u{301}"))
+        XCTAssertNil(Passage(NSRange(location: 0, length: 2)).text(in: "👩‍🎓"))
         for range in [NSRange(location: 1, length: 2), NSRange(location: 0, length: 1),
                       NSRange(location: 2, length: 0), NSRange(location: Int.max, length: 10)] {
             XCTAssertNil(Passage(range).text(in: body))

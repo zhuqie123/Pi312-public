@@ -23,9 +23,15 @@ struct Passage: Codable, Equatable, Hashable {
     var range: NSRange { NSRange(location: start, length: length) }
 
     func text(in body: String) -> String? {
-        guard start >= 0, length > 0, length <= body.utf16.count,
-              start <= body.utf16.count - length, let indices = Range(range, in: body) else { return nil }
-        return String(body[indices])
+        // Require exact character boundaries. A bridged NSRange may snap to an
+        // adjacent character when a stored UTF-16 offset bisects an emoji.
+        let units = body.utf16
+        guard start >= 0, length > 0, length <= units.count, start <= units.count - length else { return nil }
+        let from = units.index(units.startIndex, offsetBy: start)
+        let to = units.index(from, offsetBy: length)
+        guard let lower = String.Index(from, within: body),
+              let upper = String.Index(to, within: body) else { return nil }
+        return String(body[lower..<upper])
     }
 }
 
