@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f8f7f2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="研pi">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https:; img-src 'self' data:; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>研pi</title>
+<link rel="apple-touch-icon" href="./icon-180.png">
+<link rel="icon" href="./icon-192.png">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="stylesheet" href="./style.css">
+<script src="./bank.js" defer></script>
+<script src="./reader.js" defer></script>
+<script src="./app.js" defer></script>
+</head>
+<body>
+<header><button id="logo" data-go="library"><img width="33" height="33" src="./icon-180.png" alt="">研pi</button>
+<button id="install" data-go="install" hidden>安装</button><button id="prefs" data-go="prefs" aria-label="设置">设置</button></header>
+<p id="warning" class="danger" hidden>未能保存，请先到设置导出备份，再检查本机空间。</p><main>正在打开书架…</main>
+<nav aria-label="学习"></nav>
+<dialog></dialog>
+<aside role="status" hidden></aside>
+<input id="file" type="file" accept=".txt,.md,.markdown,.json,text/plain,text/markdown,application/json" hidden>
+</body>
+</html>

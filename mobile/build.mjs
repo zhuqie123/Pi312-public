@@ -1,0 +1,17 @@
+import { readFileSync, writeFileSync, cpSync, readdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { resolve, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+const root = fileURLToPath(new URL('./', import.meta.url))
+const dest = resolve(process.argv[2] || join(root, 'dist'))
+const bank = JSON.parse(readFileSync(join(root, '../ios/Sources/StudyCore/InterviewBank.json')))
+if (bank.length !== 20 || !bank.every(q => q.text && q.points.length && q.seconds && q.followUp)) throw Error('Interview bank')
+cpSync(join(root, 'web'), dest, {recursive:true})
+writeFileSync(join(dest,'bank.js'), 'const bank = '+JSON.stringify(bank))
+const files = [...readdirSync(join(root, 'web')), 'bank.js'].sort()
+const sw = readFileSync(join(root, 'sw.js'), 'utf8')
+const hash = createHash('sha256').update(sw)
+for (const file of files) hash.update(file).update(readFileSync(join(dest,file)))
+const version = hash.digest('hex').slice(0,16)
+writeFileSync(join(dest,'sw.js'), 'const version="'+version+'", files='+JSON.stringify(files)+'\n'+sw)
+console.log('研pi', version, files.length, 'static assets')

@@ -1,0 +1,96 @@
+"""Installable bundle test in WebKit and Chromium. Run after node mobile/build.mjs."""
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from functools import partial
+from pathlib import Path
+from threading import Thread
+import json
+import os
+
+from playwright.sync_api import sync_playwright, expect
+
+root = Path(__file__).resolve().parent
+handler = partial(SimpleHTTPRequestHandler, directory=str(root / "dist"))
+http = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+Thread(target=http.serve_forever, daemon=True).start()
+url = f"http://127.0.0.1:{http.server_port}/"
+output = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "yanpi-tests"
+output.mkdir(exist_ok=True)
+
+def exercise(playwright, name):
+    browser = getattr(playwright,name).launch()
+    context = browser.new_context(viewport={"width":375,"height":812},is_mobile=True,has_touch=True,
+                                  locale="zh-CN",device_scale_factor=2)
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda exc: errors.append(str(exc)))
+    page.set_default_timeout(12000)
+    page.goto(url)
+    def click(go):
+        page.locator(f'button[data-go="{go}"]:visible').first.click()
+    def screenshot(tab):
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        page.screenshot(path=output / f"{name}-{tab}.png")
+    try:
+        expect(page.locator("h1")).to_contain_text("负强化")
+        page.evaluate("navigator.serviceWorker.ready.then(()=>true)")
+        screenshot("shelf")
+        click("add")
+        page.locator("#file").set_input_files({"name":"笔记.md","mimeType":"text/markdown",
+          "buffer":'---\ntitle: "学习资料"\ntype: shiye\n---\n难点 <img src=x> \n<!-- shiye:annotations -->\n隐私'.encode()})
+        expect(page.locator("article")).to_have_text("难点 <img src=x>")
+        assert not page.locator("article img").count()
+        click("card")
+        page.fill("#front","难点是什么？")
+        page.fill("#back","回忆和再认")
+        click("saveCard")
+        click("library")
+        click("cards")
+        click("flip")
+        expect(page.locator("#answer")).to_contain_text("回忆和再认")
+        click("known")
+        click("interview")
+        page.fill("#major","心理学")
+        click("mock")
+        click("time")
+        page.fill("#draft","我对学习与记忆感兴趣")
+        click("library")
+        expect(page.locator("main")).to_contain_text("继续上次")
+        page.wait_for_function("!!navigator.serviceWorker.controller")
+        context.set_offline(True)
+        page.goto(url+"index.html")
+        expect(page.locator("h1")).to_have_text("学习资料")
+        click("interview")
+        expect(page.locator("#draft")).to_have_value("我对学习与记忆感兴趣")
+        screenshot("interview")
+        click("finish")
+        click("follow")
+        expect(page.locator("h2")).to_contain_text("自由练习")
+        for label in ["专业问答","英语口语"]:
+            click("finish")
+            click("next")
+            expect(page.locator("h2")).to_contain_text(label)
+        click("finish")
+        click("next")
+        expect(page.locator("details")).to_have_count(4)
+        click("prefs")
+        with page.expect_download() as event:
+            click("export")
+        saved = json.loads(event.value.path().read_text())
+        assert len(saved["data"]["history"]) == 4
+        assert saved["data"]["cards"][0]["level"] == 1
+        assert "隐私" not in json.dumps(saved, ensure_ascii=False)
+        page.on("dialog", lambda d: d.accept())
+        page.locator("#file").set_input_files({"name":"study.json","mimeType":"application/json",
+            "buffer":json.dumps(saved).encode()})
+        expect(page.locator("h1")).to_have_text("学习资料")
+        assert not errors, errors
+        print(name,"offline startup, Shiye, spaced review, timed mock, drafts and backup OK")
+    finally:
+        if errors:
+            print("JS errors", errors)
+        browser.close()
+
+with sync_playwright() as playwright:
+    for engine in os.environ.get("ENGINES", "webkit chromium").split():
+        exercise(playwright,engine)
+http.shutdown()

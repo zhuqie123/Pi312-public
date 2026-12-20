@@ -1,0 +1,71 @@
+name: Mobile installers
+on:
+  push:
+    branches: [codex/ios-reader]
+    paths: ['mobile/**', 'ios/Sources/StudyCore/InterviewBank.json', '.github/workflows/mobile-install.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash mobile/android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Android-preview
+          path: out/*.apk
+          retention-days: 7
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build native iPhone device binary for signing
+        working-directory: ios
+        run: |
+          xcodebuild -project YanPi.xcodeproj -scheme YanPi -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/phone" \
+            CODE_SIGNING_ALLOWED=NO build
+          folder="$RUNNER_TEMP/phone/Build/Products/Release-iphoneos"
+          test -e "$folder/YanPi.app/InterviewBank.json"
+          lipo -verify_arch arm64 "$folder/YanPi.app/YanPi"
+          mkdir Payload
+          ditto "$folder/YanPi.app" Payload/YanPi.app
+          ditto -c -k --keepParent Payload YanPi-iPhone-unsigned.ipa
+          unzip -tq YanPi-iPhone-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iPhone-for-signing
+          path: ios/YanPi-iPhone-unsigned.ipa
+          retention-days: 7
+  mobile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, chromium]
+    env:
+      ENGINES: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          node mobile/build.mjs
+          python3 -m pip install playwright==1.55.0
+          python3 -m playwright install --with-deps "$ENGINES"
+          python3 mobile/smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: study-${{ matrix.engine }}
+          path: ${{ runner.temp }}/yanpi-tests
+          retention-days: 7

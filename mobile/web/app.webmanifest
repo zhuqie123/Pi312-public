@@ -1,0 +1,16 @@
+{
+  "id":"./",
+  "name":"研pi",
+  "short_name":"研pi",
+  "description":"随手读拾页、复习卡片、练习研究生复试",
+  "display":"standalone",
+  "start_url":"./index.html",
+  "scope":"./",
+  "lang":"zh-CN",
+  "background_color":"#f8f7f2",
+  "theme_color":"#f8f7f2",
+  "icons":[
+    {"src":"./icon-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"./icon-512.png","type":"image/png","sizes":"512x512","purpose":"any maskable"}
+  ]
+}
