@@ -2,9 +2,9 @@
 
 基于 Pi 的非官方 312 学习工具。不附历年真题、机构资料、个人学习记录或安装包。原创练习仅用于演示；可自行导入有权使用的资料。
 
-[学习架构与边界](ARCHITECTURE.md) · [桌面端启动说明](desktop/START.txt) · [iPhone 版](ios/README.md) · [单选命题规范](agent-kit/skills/item-writer/SKILL.md)
+[学习架构与边界](ARCHITECTURE.md) · [各平台安装](INSTALL.md) · [旧版启动脚本](desktop/START.txt) · [iPhone 版](ios/README.md) · [单选命题规范](agent-kit/skills/item-writer/SKILL.md)
 
-## 使用
+## 从源码运行
 
 1. 安装 [Node.js](https://nodejs.org/zh-cn/download) 24.13 或以上版本。已有 Node.js 的同学可以用 `node -v` 查看版本。
 2. [下载公开源码 ZIP](https://github.com/zhuqie123/Pi312-public/archive/refs/heads/main.zip)，完整解压，打开含有 `package.json` 的文件夹。不需要 GitHub 账号。
