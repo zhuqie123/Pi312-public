@@ -4,15 +4,18 @@ import Security
 @main
 struct YanPiApp: App {
     @StateObject private var shelf = Shelf()
+    @AppStorage("lastTab") private var lastTab = "library"
 
     var body: some Scene {
         WindowGroup {
-            TabView {
+            TabView(selection: $lastTab) {
                 LibraryView()
-                    .tabItem { Label("拾页", systemImage: "books.vertical") }
+                    .tabItem { Label("拾页", systemImage: "books.vertical") }.tag("library")
                 ReviewView()
                     .tabItem { Label("复习", systemImage: "rectangle.stack") }
-                    .badge(shelf.due.count)
+                    .badge(shelf.due.count).tag("review")
+                InterviewView()
+                    .tabItem { Label("复试", systemImage: "person.wave.2") }.tag("interview")
             }
             .tint(.pine)
             .environmentObject(shelf)

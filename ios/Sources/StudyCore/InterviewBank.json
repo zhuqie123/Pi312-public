@@ -1,0 +1,26 @@
+[
+  {"group":"自我介绍","seconds":90,"text":"请用一段与「{方向}」有关的经历介绍自己，并说明为什么想读研。","points":["开头点明感兴趣的问题","说清自己做了什么、发现了什么","说明读研能补上的具体能力"],"followUp":"这段经历里，有哪件事改变了你原来的看法？"},
+  {"group":"自我介绍","seconds":60,"text":"如果老师只能记住你的一项能力，你会选什么？用一个例子介绍它。","points":["只选一项能力","给出自己的行动和可观察的结果","联系未来的学习任务"],"followUp":"换一个完全陌生的任务，你会怎么用上这项能力？"},
+  {"group":"自我介绍","seconds":90,"text":"从一次遇到困难的学习经历讲起，介绍你现在的学习方式。","points":["明确当时卡在哪里","解释调整方法的理由","给出调整前后的变化"],"followUp":"你如何排除进步只是因为题目变简单了？"},
+  {"group":"自我介绍","seconds":60,"text":"请用本科阶段的一门课、一项实践和一个问题，介绍你想继续探索的方向。","points":["三者之间有清晰联系","区分参与经历与个人贡献","落到一个具体问题"],"followUp":"如果删去其中一段，你会保留哪个最有说服力的证据？"},
+
+  {"group":"专业问答","seconds":120,"text":"从「{方向}」中选一对容易混淆的概念。给出区分标准，再用同一个例子说明区别。","points":["准确界定两个概念","给出能改变判断的条件","用同一案例对照解释"],"followUp":"如果只改变案例中的一个条件，结论会怎样变化？"},
+  {"group":"专业问答","seconds":90,"text":"选一个「{方向}」中的核心理论，用非专业同学听得懂的语言解释它。","points":["先说理论要解释的现象","举一个能体现机制的例子","交代理论的适用边界"],"followUp":"有没有一个看似符合这个理论、实际却不能用它解释的例子？"},
+  {"group":"专业问答","seconds":120,"text":"请从「{方向}」选一个有争议的问题，介绍两种不同观点和你的判断依据。","points":["公平概括两种观点","区分事实与个人推断","给出支持判断的具体依据"],"followUp":"什么新证据会使你改变立场？"},
+  {"group":"专业问答","seconds":90,"text":"「{方向}」里的一个知识点如何帮助解决现实问题？请说明你的方案和局限。","points":["界定问题和受影响的人群","讲清知识点如何影响决策","说明效果如何检验"],"followUp":"如果只能保留一个效果指标，你会选什么？"},
+
+  {"group":"英语口语","seconds":60,"text":"Please introduce one academic interest and explain what sparked it.","points":["开头直接说出兴趣","用一次具体经历支撑","用英文说明下一步想探索什么"],"followUp":"What is one question you still have about this topic?"},
+  {"group":"英语口语","seconds":90,"text":"Describe a project or course assignment that did not go as planned. What did you change?","points":["用过去时交代背景","具体说明你采取的行动","用结果或教训收尾"],"followUp":"What would you do differently if you started again?"},
+  {"group":"英语口语","seconds":60,"text":"What do you hope to learn in your first year of graduate study, and why?","points":["提出一个可行的目标","解释目标与已有经历的联系","说明如何衡量进步"],"followUp":"How would you know that you had reached that goal?"},
+  {"group":"英语口语","seconds":90,"text":"Tell us about something you read recently that challenged your thinking.","points":["概括阅读内容","说出原先的观点","解释改变想法的依据"],"followUp":"Which part of the author's argument would you question?"},
+
+  {"group":"科研经历","seconds":120,"text":"请介绍一项毕业论文、课程作业或实践项目。你试图解决什么问题，个人贡献是什么？","points":["用一句话说清问题","解释方法选择和个人分工","区分结果、解释和局限"],"followUp":"项目中哪一步最可能引入偏差？你会怎样改进？"},
+  {"group":"科研经历","seconds":120,"text":"如果要在「{方向}」做一个三个月能完成的小研究，你会怎样设计？","points":["把兴趣缩小为可回答的问题","说明材料或数据如何获得","安排可行的步骤并考虑伦理"],"followUp":"如果无法获得理想的数据，你的备选方案是什么？"},
+  {"group":"科研经历","seconds":90,"text":"请介绍你读过的一篇研究或报告。它的证据足以支撑结论吗？","points":["交代作者的问题","指出证据来自哪里","提出一种替代解释"],"followUp":"要检验这种替代解释，你还需要什么材料？"},
+  {"group":"科研经历","seconds":90,"text":"当分析结果与最初的假设相反时，你会按什么顺序排查？","points":["先核对数据与方法","如实保留不支持假设的结果","区分原计划和事后探索"],"followUp":"如果反复检查仍得到相反结果，你会如何报告？"},
+
+  {"group":"综合素质","seconds":90,"text":"如果课题组里两个人对研究方案有分歧，而截止日临近，你会如何推进？","points":["明确分歧背后的目标","提出能检验的共同标准","给出期限和后续分工"],"followUp":"如果最终采用的不是你的方案，你会怎样配合？"},
+  {"group":"综合素质","seconds":60,"text":"遇到一个你从未接触过的专业问题，你会如何回答并在之后补足？","points":["坦诚界定未知部分","从已知原理作有限推理","给出具体核查路径"],"followUp":"请举一个你曾经纠正自己理解的例子。"},
+  {"group":"综合素质","seconds":90,"text":"谈一次你接受批评后调整做法的经历。你怎样判断这次调整是否有效？","points":["说清批评针对的具体行为","描述自己主动改变的步骤","用反馈或结果检验改变"],"followUp":"如果你认为这条批评只有一半合理呢？"},
+  {"group":"综合素质","seconds":90,"text":"你准备怎样安排研究生第一学期的课程、阅读和实践？","points":["明确优先级","提出一个可交付成果","说明遇到延误怎么调整"],"followUp":"如果每周可用时间减少三分之一，你会先调整什么？"}
+]

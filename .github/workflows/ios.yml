@@ -49,9 +49,15 @@ jobs:
           sleep 8
           ps -p "$(echo "$launch" | awk '{ print $NF }')" -o comm= | grep 'YanPi'
           xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/Library.png"
+          test -f "$app/InterviewBank.json"
+          xcrun simctl launch --terminate-running-process "$phone" com.zhuqie123.yanpi -lastTab interview
+          sleep 6
+          xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/Interview.png"
       - name: Keep the sample screenshot
         uses: actions/upload-artifact@v4
         with:
           name: iPhone-library
-          path: ${{ runner.temp }}/Library.png
+          path: |
+            ${{ runner.temp }}/Library.png
+            ${{ runner.temp }}/Interview.png
           retention-days: 7
