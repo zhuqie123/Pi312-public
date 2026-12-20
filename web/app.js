@@ -158,7 +158,7 @@ initProviderUI()
 
 function toast(t){clearTimeout(timer);if($('dialog').open){$('#prefStatus').textContent=t;timer=setTimeout(()=>$('#prefStatus').textContent='',4200);return}$('#toast').hidden=false;$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').hidden=true,4200)}
 async function api(route,data={},file){
- const r=await fetch('/'+route,{method:'POST',keepalive:route==='reading-progress',headers:{'X-Study':$('meta[name=token]').content,filename:file?encodeURIComponent(file.name):''},body:file||JSON.stringify(data)})
+ const r=await fetch('/'+route,{method:'POST',keepalive:route==='reading-progress'||(route==='interview'&&data.op==='draft'),headers:{'X-Study':$('meta[name=token]').content,filename:file?encodeURIComponent(file.name):''},body:file||JSON.stringify(data)})
  const j=await r.json();if(!r.ok)throw Error(j.error);return j
 }
 window.onunhandledrejection=e=>toast(e.reason?.message||String(e.reason))
@@ -498,6 +498,8 @@ const paths={
  bell:'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0',
  arrow:'M4 12h16m-7-7 7 7-7 7',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
  chart:'M3 20h18M5 16v-5m7 5V4m7 12V8',stack:'m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+ globe:'M21 12A9 9 0 1 1 3 12a9 9 0 1 1 18 0M3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18',
+ interview:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6',
  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',trend:'M3 18 10 7l5 6 6-9M3 6l18 14',
  moon:'M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z',sun:'M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2',
  check:'m5 12 5 5 9-10',next:'m9 6 6 6-6 6',
@@ -546,6 +548,7 @@ function quizPanel(){
 }
 
 function closeCanvas(){
+ if(view===15)oralPause()
  if(typeof unmountBrain3D==='function')unmountBrain3D()
  $('#toast').hidden=true
  canvasOpen=false;view=-1;syncReadingScope()
@@ -562,6 +565,7 @@ function activeCanvasKey(){
  if(view===10)return 'subject:'+(activeSubjectPage||'major')
  if(view===5||view===9)return 'kb'
  if(view===2)return 'quiz'
+ if(view===15)return 'interview'
  if(view===14)return 'reading'
  if(view===13)return 'admissions'
  if(view===12)return 'mistakes'
@@ -570,7 +574,7 @@ function activeCanvasKey(){
 
 function getUiContext(){
  if(canvasOpen&&view===14)return {canvas:"reading",selection:readingSelection(),summary:"拾页"}
- if(!canvasOpen)return null
+ if(!canvasOpen||view===15)return null
  if(view===13){
   const r=selectedAdmission()
   return {canvas:'admissions',summary:r?'院校追踪 · '+[r.school,r.department,r.program,r.direction,r.year,r.id].join(' '):'院校追踪'}
@@ -712,6 +716,7 @@ function render(v=view){
  if(v===3){$('#hInput')?.focus();return}
  if(v<0)return
 
+ if(view===15&&v!==15)oralPause()
  if(view!==v)$('#toast').hidden=true
  view=v;canvasOpen=true;syncReadingScope()
  if(fsPane==='side'||fsPane==='chat')setFullscreenPane('')
@@ -721,13 +726,13 @@ function render(v=view){
  const previous=$('#page').className,previousTop=$('#page').scrollTop
  if(v===5)ensureKbSelection()
  const curSp=v===10?((S?.examProfile?.subjectPages||[]).find(p=>p.id===activeSubjectPage)||S?.examProfile?.subjectPages?.[0]):null
- $('#workTitle').textContent=v===10?(curSp?curSp.title:'科目页'):({2:'刷题与阅卷',5:'知识库',11:'日历与规划',12:'错题本',13:'院校追踪',14:'拾页'})[v]||'学习区'
+ $('#workTitle').textContent=v===10?(curSp?curSp.title:'科目页'):({2:'刷题与阅卷',5:'知识库',11:'日历与规划',12:'错题本',13:'院校追踪',14:'拾页',15:'复试'})[v]||'学习区'
  if($('#workSub')){
   const subTxt=v===2?['内置题','真题库','阅卷','错题','','','AI 模拟'][quizTab]:v===5?(activeKbVaultMeta().name+' · '+(kbView==='mindmap'?(kbSubj+' · '+kbChap):kbView==='card'?(item(kbId)?.subject||'')+' · .md':'资料导入')):v===10?(curSp?.subtitle||''):v===11?({month:'月视图',week:'周视图',day:planDate()})[window.getCalView?.()||'month']:v===12?('待消灭 '+(S?.mistakes?.stats?.active||0)+' 题'):''
   $('#workSub').textContent=subTxt?'· '+subTxt:''
  }
  $('#page').className='h-canvas-body canvas-view view'+v
- const renderers={2:practiceHub,5:knowledgeBase,10:atlas,11:dayPage,12:mistakeBookPage,13:admissionsPage,14:readingPage}
+ const renderers={2:practiceHub,5:knowledgeBase,10:atlas,11:dayPage,12:mistakeBookPage,13:admissionsPage,14:readingPage,15:interviewPage}
  $('#page').innerHTML=(renderers[v]||atlas)()
  const subview=String(v===2?quizTab:v===10?(activeSubjectPage+':'+subjectSubTab+':'+section):v===5?kbView+kbId:v===14?readingViewKey():v===13?(admissionDraft?'form':admissionId):'')
  $('#page').scrollTop=previous===$('#page').className&&$('#page').dataset.subview===subview?previousTop:0
@@ -813,6 +818,7 @@ function openCanvasDirective(d){
   if(d.tab===1&&d.k!=null&&item(d.k))return begin(d.k)
   return render(2)
  }
+ if(d.view==='interview')return openInterview()
  if(d.view==='reading')return openReading()
  if(d.view==='admissions')return openAdmissions(d)
  if(d.view==='mistakes')return render(12)

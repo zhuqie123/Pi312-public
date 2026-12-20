@@ -30,6 +30,7 @@
   const WORKSPACE_TOOLS = [
     ['calendar', '日历', 'date', '月 / 周 / 日视图与掌握规划'],
     ['quiz', '刷题', 'pen', '真题、AI 模拟题与阅卷'],
+    ['interview', '复试', 'interview', '模拟面试、专项练习与追问复盘'],
     ['admissions', '院校追踪', 'grid', '对照往年分数与招生要求'],
     ['mistakes', '错题本', 'alert', '错题收录、AI 归因与变式验收'],
     ['reading', '拾页', 'stack', '剪藏、标注与资料问答'],
@@ -170,6 +171,7 @@
       }
       const calTitle=cv==='month'?(recal.needsRecalibration?'新月校准':'月度规划'):cv==='week'?'本周规划':'今日安排'
       const cards={
+        15:{tag:'复试',title:'准备好开口了吗？',body:'练习记录留在本机。',chips:[]},
         14:readingHasSource()?{
           tag:'拾页 · 仅依据所选资料',title:readingSelection().length>1?'从哪里看出区别？':'这段会怎么考？',
           chips:[['找判断依据','哪条条件会改变判断？请引用原文。'],['辨析易混点','对照易混概念，给一个最小对比例，注明出处。']]

@@ -1795,3 +1795,44 @@ input,select,textarea,.choice{background:rgba(255,255,255,.62);border:1px solid 
 .read-relay{margin:10px 0 14px;color:var(--sub);font-size:13px;line-height:1.65}
 .read-relay summary{width:fit-content;cursor:pointer;color:var(--link)}
 .read-relay p{margin:6px 0}
+
+/* 复试 */
+.oral{max-width:680px;margin:0 auto 36px;overflow-wrap:anywhere}
+.oral h2{margin:12px 0 6px;font-size:21px;line-height:1.55}
+.oral h3{margin:22px 0 10px;font-size:16px}
+.oral small,.oral-focus{font-size:13px;color:var(--sub)}
+.oral small{display:block;font-variant-numeric:tabular-nums}
+.oral-hero,.oral-hero:hover{display:flex;flex-direction:column;align-items:flex-start;position:relative;text-align:left;margin:6px 0 20px;padding:22px 43px 22px 22px;gap:9px;width:100%;border-radius:19px;color:#fff;background:linear-gradient(115deg,#0c3938,#19645b)}
+.oral-hero:hover{box-shadow:0 6px 20px #0b464121}
+.oral-hero strong{font:700 22px/1.5 var(--display)}
+.oral-hero small{color:#f5d9a4;font-weight:600}
+.oral-hero span{font-size:14px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.oral-hero svg{position:absolute;right:18px;bottom:23px}
+.oral-focus input,.oral textarea{display:block;width:100%;margin:7px 0 14px;padding:12px;background:var(--paper-solid);border:1px solid var(--edge);font-size:15px;line-height:1.75}
+.oral-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(159px,100%),1fr));gap:9px}
+.oral-options button,.oral-card{padding:16px;border-radius:14px;background:var(--paper-solid);border:1px solid var(--edge)}
+.oral-options button{font-size:14px;justify-content:flex-start;gap:10px}
+.oral-options svg{color:var(--link)}
+.oral-options svg:last-child{margin-left:auto}
+.oral-options button:hover{background:var(--tint)}
+.oral-history,.oral-line,.oral-coach,.oral-mark{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:10px 0}
+.oral-history{border-bottom:1px solid var(--edge);padding-bottom:6px}
+.oral-history button:first-child{display:block;flex:1;text-align:left;min-width:130px}
+.oral progress{display:block;width:100%;height:6px;margin:8px 0 20px;accent-color:var(--primary)}
+.oral-card{margin:12px 0 16px}
+.oral-card p{white-space:pre-wrap;margin:8px 0}
+.oral-card h3{font-size:14px;color:var(--link);border-top:1px solid var(--edge);padding-top:12px;margin-top:15px}
+.oral-card ul{padding-left:18px;margin:6px 0}
+.oral-mark,.oral-coach{justify-content:flex-start}
+.oral-mark{padding:8px 0;cursor:pointer}
+.oral-mark input{width:18px;height:18px;accent-color:var(--primary)}
+.oral button:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+@media(max-width:680px){
+ .h-shell.has-canvas:has(:is(.view13,.view15)){grid-template-columns:minmax(0,1fr)}
+ .has-canvas:has(:is(.view13,.view15)) :is(.h-chat,#expandWork){display:none}
+ #page:is(.view13,.view15){padding:14px 12px 26px;scrollbar-gutter:auto}
+ .oral-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .oral-options button{padding:13px 9px;gap:6px;font-size:13px}
+ .oral-hero,.oral-hero:hover{padding:19px 34px 19px 16px}
+ .oral-hero svg{right:11px}
+}

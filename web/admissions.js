@@ -75,7 +75,7 @@ function admissionsPage(){
  <section><div class="row"><h3>历年分数</h3>${admButton('year','补充年份','link')}</div>
  <div class="adm-table"><table><thead><tr><th>年度</th><th>复试线</th><th>拟录取最低¹</th><th>复试日期</th></tr></thead><tbody>${table}</tbody></table></div>
  <small>¹ 初试总分。点击年度查看口径，空缺以 — 表示。</small></section>
- <section><div class="row"><h3>${r.year} 年招生信息</h3>${admButton('edit','编辑')}</div>
+ <section><div class="row"><h3>${r.year} 年招生信息</h3>${admButton('interview','练习复试')+admButton('edit','编辑')}</div>
  <div class="row"><small>${r.verified?'人工核对于 '+r.verified:'待人工核对'}</small>${admButton('ask','让 Pi 核对','link')}</div>
  ${monitor}<dl>${detail}</dl></section>`)
 }
@@ -107,6 +107,7 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-adm]')
  if(!b)return
  const op=b.dataset.adm,r=selectedAdmission()
+ if(op==='interview')return openInterview(r)
  if(op==='ask')return window.sendToHarness(r?
   '请用 track_admissions 查阅 '+admissionLabel(r)+' '+r.year+' 年档案，ID 为 '+r.id+'。'+(r.source?'先检查登记的官网。':'')+'从招生办与学院官网核对专业、招生要求、参考书、复试时间和分数口径，逐项附原文链接并比较往年。来源不足标为待查，有依据的修改用 draft 交给我确认。':
   '请先问我报考的院校、学院、专业方向和年度，再查招生官网和学院原文，注明来源与分数口径，使用 track_admissions 的 draft 帮我建档，查不到的留空。')

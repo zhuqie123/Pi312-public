@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "start": "node server.mjs",
-    "test": "node test.mjs && node side-test.mjs && node learning-test.mjs && node drills-test.mjs && node admissions-test.mjs && node teaching-test.mjs && node reading-test.mjs && node progress-test.mjs"
+    "test": "node test.mjs && node side-test.mjs && node learning-test.mjs && node drills-test.mjs && node admissions-test.mjs && node teaching-test.mjs && node reading-test.mjs && node progress-test.mjs && node interview-test.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.10.0",

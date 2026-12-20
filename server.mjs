@@ -23,7 +23,8 @@ import {chmodSync,existsSync,mkdirSync,readFileSync,unlinkSync,writeFileSync} fr
 import {resolve,join,basename} from 'node:path'
 import {randomUUID} from 'node:crypto'
 import {notes,names,bank} from './lesson.mjs'
-import {tutor} from './agent.mjs'
+import {tutor,interviewCritique} from './agent.mjs'
+import {createInterview} from './interview.mjs'
 import {spawn} from 'node:child_process'
 import {cards,guides} from './course.mjs'
 names.push(...cards.map(c=>c.name))
@@ -307,6 +308,7 @@ function modelSettings(p){
   baseUrl
  }
 }
+const interview=createInterview({db,critique:input=>interviewCritique(input,modelSettings({}))})
 const api=async(req,buf)=>{
  if(req.url==='/ocr')return scan(buf)
  if(req.url==='/import')return ingest(decodeURIComponent(req.headers.filename||''),buf)
@@ -316,6 +318,7 @@ const api=async(req,buf)=>{
  }
  switch(req.url){
  case '/vault-version':return {kb:vaultSync.revision,admissions:admissions.revision}
+ case '/interview':return interview(p)
  case '/reading-progress':return readingProgress(p)
  case '/reading':{
   if(p.op!=='check')return readingRoom.handle(p)
@@ -544,8 +547,8 @@ const server=createServer(async(req,res)=>{
  if(req.headers.host!==host){res.writeHead(403);return res.end()}
  if(req.method==='GET'&&(req.url==='/vendor/three.module.js'||req.url==='/vendor/three.core.js')){
  res.setHeader('Content-Type','text/javascript;charset=utf-8');res.setHeader('Cache-Control','private, max-age=86400');return res.end(readFileSync(join(root,'node_modules/three/build',req.url.slice(8))))}
- if(req.method==='GET'&&['/','/path.js','/practice.js','/brain3d.js','/day.js','/studio.js','/harness.js','/app.js','/admissions.js','/reading.js','/style.css'].includes(req.url)){
- res.setHeader('Content-Type',({'/':'text/html','/practice.js':'text/javascript','/path.js':'text/javascript','/brain3d.js':'text/javascript','/day.js':'text/javascript','/studio.js':'text/javascript','/harness.js':'text/javascript','/reading.js':'text/javascript','/admissions.js':'text/javascript','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+';charset=utf-8')
+ if(req.method==='GET'&&['/','/path.js','/practice.js','/brain3d.js','/day.js','/studio.js','/harness.js','/app.js','/admissions.js','/interview.js','/reading.js','/style.css'].includes(req.url)){
+ res.setHeader('Content-Type',({'/':'text/html','/practice.js':'text/javascript','/path.js':'text/javascript','/brain3d.js':'text/javascript','/day.js':'text/javascript','/studio.js':'text/javascript','/harness.js':'text/javascript','/reading.js':'text/javascript','/admissions.js':'text/javascript','/interview.js':'text/javascript','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+';charset=utf-8')
  return res.end(readFileSync(join(root,'web',req.url==='/'?'index.html':req.url),'utf8').replace('__TOKEN__',secret))}
  if(req.method!=='POST'||req.headers['x-study']!==secret||req.headers.origin!=='http://'+host){res.writeHead(403);return res.end()}
  if(req.url==='/harness/stream'){

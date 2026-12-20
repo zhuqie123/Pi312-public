@@ -13,7 +13,9 @@ cp "$MAC_RUNTIME/LICENSE" "$W/Node-LICENSE.txt"
 cp "$MAC_RUNTIME/LICENSE" "$M/Resources/Node-LICENSE.txt"
 awk '{printf "%s\r\n",$0}' desktop/Pi312.cmd > "$W/Pi312.cmd"
 for dst in "$M/Resources/core" "$W/core"; do
- cp shiye.mjs teaching.mjs admissions.mjs vault-sync.mjs course-briefs.mjs course-registry.mjs kb-compiler.mjs exam-profiles.mjs mistakes.mjs agent.mjs item-check.mjs calendar.mjs course.mjs drills.mjs harness*.mjs learning.mjs lesson.mjs network.mjs outline.json package.json qbank.mjs scheduler.mjs server.mjs study.mjs "$dst/"
+ mkdir -p "$dst/ios/Sources/StudyCore"
+ cp ios/Sources/StudyCore/InterviewBank.json "$dst/ios/Sources/StudyCore/"
+ cp shiye.mjs reading-progress.mjs interview.mjs teaching.mjs admissions.mjs vault-sync.mjs course-briefs.mjs course-registry.mjs kb-compiler.mjs exam-profiles.mjs mistakes.mjs agent.mjs item-check.mjs calendar.mjs course.mjs drills.mjs harness*.mjs learning.mjs lesson.mjs network.mjs outline.json package.json qbank.mjs scheduler.mjs server.mjs study.mjs "$dst/"
  cp -R web agent-kit shiye-clipper "$dst/"
 done
 cp -R node_modules "$M/Resources/core/"
