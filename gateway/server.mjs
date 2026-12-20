@@ -1,3 +1,4 @@
+import { account,submit } from './accounts.mjs'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { Fault } from './meter.mjs'
@@ -7,7 +8,7 @@ function json(res,status,data) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'})
   res.end(JSON.stringify(data))
 }
-async function read(req) {
+export async function read(req) {
   if (!/^application\/json\b/i.test(req.headers['content-type']||'')) throw new Fault(415,'请使用 JSON。')
   const chunks=[]
   let size=0
@@ -35,12 +36,14 @@ export function gateway(config, meter, upstream=fetch, serveWeb=null) {
     if (serveWeb?.(req,res)) return
     if (req.method==='GET' && req.url==='/healthz') return json(res,200,{ok:true})
     const path=req.url
-    if (!['/v1/chat/completions','/v1/usage'].includes(path)) throw new Fault(404,'接口不存在。')
+    if (!['/v1/chat/completions','/v1/usage','/v1/account','/v1/feedback'].includes(path)) throw new Fault(404,'接口不存在。')
     if (req.method==='OPTIONS') {
       res.writeHead(204,{'Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Allow-Methods':'GET, POST, OPTIONS'})
       return res.end()
     }
     const student=meter.authenticate(req.headers.authorization)
+    if (path==='/v1/account' && req.method==='GET') return json(res,200,account(meter,student))
+    if (path==='/v1/feedback' && req.method==='POST') return json(res,201,submit(meter,student,await read(req)))
     if (path==='/v1/usage' && req.method==='GET') return json(res,200,meter.usage(student))
     if (path!=='/v1/chat/completions'||req.method!=='POST') throw new Fault(405,'请求方法有误。')
     const request=prepare(await read(req),config)

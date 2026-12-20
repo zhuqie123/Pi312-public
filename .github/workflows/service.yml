@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: '24.x'
       - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-      - run: node --test gateway/gateway.test.mjs updates-test.mjs
+      - run: node --test gateway/gateway.test.mjs gateway/accounts.test.mjs updates-test.mjs
       - run: |
           node release/server-bundle.mjs out/service
           node release/verify-server.mjs out/service

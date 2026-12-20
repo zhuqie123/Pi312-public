@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "start": "node server.mjs",
-    "test": "node test.mjs && node side-test.mjs && node learning-test.mjs && node drills-test.mjs && node admissions-test.mjs && node teaching-test.mjs && node reading-test.mjs && node progress-test.mjs && node interview-test.mjs && node --test gateway/gateway.test.mjs updates-test.mjs",
+    "test": "node test.mjs && node side-test.mjs && node learning-test.mjs && node drills-test.mjs && node admissions-test.mjs && node teaching-test.mjs && node reading-test.mjs && node progress-test.mjs && node interview-test.mjs && node --test gateway/gateway.test.mjs gateway/accounts.test.mjs updates-test.mjs",
     "gateway": "node gateway/cli.mjs"
   },
   "dependencies": {

@@ -21,6 +21,43 @@ function cost(rates, input, output) {
   return Math.ceil(input * rates.input + output * rates.output)
 }
 
+function createTables(db){
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS plans (
+      code TEXT PRIMARY KEY, title TEXT UNIQUE NOT NULL, tokens INTEGER NOT NULL
+    );
+    INSERT OR IGNORE INTO plans VALUES('basic','基础版',30000),('pro','进阶版',100000),('max','强化版',300000);
+    CREATE TABLE IF NOT EXISTS assignments (
+      student TEXT PRIMARY KEY REFERENCES students(id), plan TEXT NOT NULL REFERENCES plans(code), until_day TEXT
+    );
+    CREATE TRIGGER IF NOT EXISTS use_custom_limit AFTER UPDATE OF daily_tokens ON students
+      BEGIN DELETE FROM assignments WHERE student=NEW.id; END;
+    CREATE TABLE IF NOT EXISTS feedback (
+      id TEXT PRIMARY KEY, student TEXT NOT NULL REFERENCES students(id), category TEXT NOT NULL,
+      body TEXT NOT NULL, state TEXT NOT NULL, reply TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS by_student ON feedback(student,created);
+    CREATE INDEX IF NOT EXISTS by_status ON feedback(state,updated);
+    CREATE TABLE IF NOT EXISTS changes (
+      id INTEGER PRIMARY KEY, created INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS announcements (
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, created INTEGER NOT NULL, active INTEGER NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS active_notice ON announcements(active) WHERE active=1;
+  `)
+}
+
+export function entitlement(db,student,day) {
+  const row=db.prepare(`SELECT coalesce(p.tokens,s.daily_tokens) AS daily_tokens,p.title AS plan,
+    a.until_day AS expires, a.plan AS assigned, s.daily_tokens AS fallback
+    FROM students s LEFT JOIN assignments a ON s.id=a.student
+    LEFT JOIN plans p ON a.plan=p.code AND (a.until_day IS NULL OR a.until_day>=?)
+    WHERE s.id=? AND s.token_hash=? AND s.enabled=1`).get(day,student.id,student.token_hash)
+  if(!row)throw new Fault(401,'接入码无效或已停用。')
+  return row
+}
+
 export class Meter {
   constructor(filename, clock=Date.now) {
     if (filename !== ':memory:') mkdirSync(dirname(filename), { recursive:true, mode:0o700 })
@@ -45,6 +82,7 @@ export class Meter {
       CREATE INDEX IF NOT EXISTS per_minute ON calls(started);
       CREATE INDEX IF NOT EXISTS pending ON calls(started) WHERE state='pending';
     `)
+    createTables(this.db)
   }
 
   close() { this.db.close() }
@@ -87,9 +125,7 @@ export class Meter {
   usage(student, now=this.clock()) {
     this.expire(now)
     const day = dayOf(now)
-    const info = this.db.prepare('SELECT daily_tokens FROM students WHERE id=? AND token_hash=? AND enabled=1')
-      .get(student.id,student.token_hash)
-    if (!info) throw unauthorized()
+    const info = entitlement(this.db,student,day)
     const counts = this.db.prepare(`SELECT
         coalesce(sum(CASE WHEN state='measured' THEN input+output ELSE 0 END),0) AS measured,
         coalesce(sum(CASE WHEN state='estimated' THEN input+output ELSE 0 END),0) AS estimated,
@@ -141,10 +177,12 @@ export class Meter {
 
   report(day=dayOf(this.clock())) {
     this.expire(this.clock())
-    return this.db.prepare(`SELECT s.id,s.enabled,s.daily_tokens,c.provider,c.model,c.state,
+    return this.db.prepare(`SELECT s.id,s.enabled,coalesce(p.tokens,s.daily_tokens) AS daily_tokens,c.provider,c.model,c.state,
       count(c.id) AS requests,coalesce(sum(c.input),0) AS input,coalesce(sum(c.output),0) AS output,
       coalesce(sum(c.micro),0)/1000000.0 AS cny
-      FROM students s LEFT JOIN calls c ON c.student=s.id AND c.day=?
-      GROUP BY s.id,c.provider,c.model,c.state ORDER BY s.id,c.provider,c.model,c.state`).all(day)
+      FROM students s LEFT JOIN assignments a ON a.student=s.id
+      LEFT JOIN plans p ON p.code=a.plan AND (a.until_day IS NULL OR a.until_day>=?)
+      LEFT JOIN calls c ON c.student=s.id AND c.day=?
+      GROUP BY s.id,c.provider,c.model,c.state ORDER BY s.id,c.provider,c.model,c.state`).all(day,day)
   }
 }

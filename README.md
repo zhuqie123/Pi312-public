@@ -4,7 +4,9 @@
 
 [学习架构与边界](ARCHITECTURE.md) · [各平台安装](INSTALL.md) · [旧版启动脚本](desktop/START.txt) · [iPhone 版](ios/README.md) · [单选命题规范](agent-kit/skills/item-writer/SKILL.md)
 
-[自托管网页版和 AI 网关](gateway/README.md) · [正式签名与远程更新](release/README.md)
+[自托管网页版、账号中心与运营后台](gateway/README.md) · [正式签名与远程更新](release/README.md)
+
+在源码目录运行 `node release/demo.mjs`，访问 `http://127.0.0.1:3000/` 可用虚拟账号体验后台和学生页面。数据随进程重启重置，无需模型密钥。
 
 ## 从源码运行
 

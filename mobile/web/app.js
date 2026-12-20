@@ -254,6 +254,30 @@ document.addEventListener('click',e=>{
    if(err.name!=='AbortError')toast(err instanceof TypeError?'请检查填写的内容或浏览器支持。':err.message)
  })
 })
+// Only a hosted build has a same-origin account page. Keep practice and
+// reading open and share the active connection only with that frame.
+const accountLink=document.querySelector('header a[href="./account/"]')
+if(accountLink)accountLink.addEventListener('click',event=>{
+ if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return
+ event.preventDefault()
+ if(!navigator.onLine)return toast('查看账号需要联网。')
+ modal('研pi','<iframe title="我的账号" id="accountFrame" src="./account/"></iframe>')
+ const frame=$('#accountFrame')
+ const local=()=>tutor.managed&&new URL(tutor.url).origin===location.origin
+ function receive(e){
+  if(!dialog.open||!frame.isConnected||e.source!==frame.contentWindow||e.origin!==location.origin)return
+  const {type,key}=e.data||{}
+  if(type==='account-ready'&&local())e.source.postMessage({type:'connect',key:tutor.key},location.origin)
+  if(type==='account-login'&&typeof key==='string'&&/^yp_[\w-]{43}$/.test(key))
+   tutor={url:location.origin+'/v1/chat/completions',model:'yanpi',key,managed:true}
+  if(type==='account-logout'&&local())tutor={url:'',model:'',key:''}
+ }
+ window.addEventListener('message',receive)
+ dialog.addEventListener('close',()=>{
+  window.removeEventListener('message',receive)
+  frame.remove()
+ },{once:true})
+})
 $('#prefs').innerHTML=icon('prefs')
 if(!native){
  $('#install').hidden=navigator.standalone||matchMedia('(display-mode: standalone)').matches

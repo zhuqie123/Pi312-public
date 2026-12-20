@@ -13,6 +13,23 @@ const file=resolve(env.YANPI_LEDGER||resolve(homedir(),'.yanpi-gateway','usage.s
 const meter=new Meter(file)
 try {
   switch (command) {
+    case 'admin': {
+      const {adminServer}=await import('./admin.mjs')
+      const port=integer(env.YANPI_ADMIN_PORT||8788,'管理端口',65535)
+      const {server,login}=adminServer(meter,{
+        publicURL:publicURL(env.YANPI_PUBLIC_URL),
+        provider:env.YANPI_PROVIDER,model:env.YANPI_MODEL,
+        budget:Math.floor(Number(env.YANPI_DAY_CNY)*1e6)||null
+      })
+      server.listen(port,'127.0.0.1',()=>{
+        console.log('研pi运营后台 http://127.0.0.1:'+port)
+        console.log('本次管理口令（关闭进程后失效，请勿分享）')
+        console.log(login)
+      })
+      server.on('close',()=>meter.close())
+      for(const event of ['SIGTERM','SIGINT'])process.once(event,()=>server.close())
+      break
+    }
     case 'serve': {
       const config=configFrom(env)
       const port=integer(env.YANPI_PORT||8787,'端口',65535)
@@ -37,11 +54,11 @@ try {
       if (id && !/^\d{4}-\d\d-\d\d$/.test(id)) throw Error('日期格式应为 YYYY-MM-DD')
       console.table(meter.report(id))
       break
-    default: throw Error('命令包括 serve、issue 学号 每日Token数、rotate 学号、revoke 学号、limit 学号 每日Token数、report [日期]')
+    default: throw Error('命令包括 serve、admin、issue 学号 每日Token数、rotate 学号、revoke 学号、limit 学号 每日Token数、report [日期]')
   }
 } catch (error) {
   console.error(error.message)
   process.exitCode=1
 } finally {
-  if (command!=='serve' || process.exitCode) meter.close()
+  if (!['serve','admin'].includes(command) || process.exitCode) meter.close()
 }

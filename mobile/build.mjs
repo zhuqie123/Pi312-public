@@ -10,6 +10,11 @@ cpSync(join(root, 'web'), dest, {recursive:true})
 const {version:appVersion} = JSON.parse(readFileSync(join(root,'../package.json')))
 writeFileSync(join(dest,'bank.js'), 'const yanPiVersion = '+JSON.stringify(appVersion)+', bank = '+JSON.stringify(bank))
 cpSync(join(root,'../web/release.js'), join(dest,'release.js'))
+if (process.argv.includes('--with-account')) {
+  const file=join(dest,'index.html')
+  const page=readFileSync(file,'utf8')
+  writeFileSync(file,page.replace('<!-- hosted-account -->', '<a href="./account/" aria-label="我的账号">账号</a>'))
+}
 const files = [...readdirSync(join(root, 'web')), 'bank.js','release.js'].sort()
 const sw = readFileSync(join(root, 'sw.js'), 'utf8')
 const hash = createHash('sha256').update(sw)
