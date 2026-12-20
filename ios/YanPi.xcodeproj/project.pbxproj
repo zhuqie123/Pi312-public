@@ -1,0 +1,60 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 77;
+ objects = {
+  120000000000000000000001 = {
+   isa = PBXProject;
+   attributes = { BuildIndependentTargetsInParallel = YES; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; };
+   buildConfigurationList = 120000000000000000000011;
+   developmentRegion = "zh-Hans";
+   hasScannedForEncodings = 0;
+   knownRegions = ("zh-Hans",en,Base);
+   mainGroup = 120000000000000000000002;
+   preferredProjectObjectVersion = 77;
+   productRefGroup = 120000000000000000000003;
+   projectDirPath = "";
+   projectRoot = "";
+   targets = (120000000000000000000004,);
+  };
+  120000000000000000000002 = {
+   isa = PBXGroup;
+   children = (120000000000000000000017,120000000000000000000005,120000000000000000000006,120000000000000000000003,);
+   sourceTree = "<group>";
+  };
+  120000000000000000000003 = {
+   isa = PBXGroup;
+   children = (120000000000000000000007,);
+   name = Products;
+   sourceTree = "<group>";
+  };
+  120000000000000000000004 = {
+   isa = PBXNativeTarget;
+   buildConfigurationList = 120000000000000000000012;
+   buildPhases = (120000000000000000000008,120000000000000000000009,120000000000000000000010,);
+   buildRules = ();
+   dependencies = ();
+   fileSystemSynchronizedGroups = (120000000000000000000005,120000000000000000000006,);
+   name = YanPi;
+   packageProductDependencies = ();
+   productName = YanPi;
+   productReference = 120000000000000000000007;
+   productType = "com.apple.product-type.application";
+  };
+  120000000000000000000005 = { isa = PBXFileSystemSynchronizedRootGroup; path = YanPi; sourceTree = "<group>"; };
+  120000000000000000000006 = { isa = PBXFileSystemSynchronizedRootGroup; path = Sources/StudyCore; sourceTree = "<group>"; };
+  120000000000000000000007 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = YanPi.app; sourceTree = BUILT_PRODUCTS_DIR; };
+  120000000000000000000008 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  120000000000000000000009 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  120000000000000000000010 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+  120000000000000000000011 = { isa = XCConfigurationList; buildConfigurations = (120000000000000000000013,120000000000000000000014,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  120000000000000000000012 = { isa = XCConfigurationList; buildConfigurations = (120000000000000000000015,120000000000000000000016,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+  120000000000000000000013 = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; }; name = Debug; };
+  120000000000000000000014 = { isa = XCBuildConfiguration; buildSettings = { CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; SWIFT_COMPILATION_MODE = wholemodule; SWIFT_OPTIMIZATION_LEVEL = "-O"; }; name = Release; };
+  120000000000000000000015 = { isa = XCBuildConfiguration; baseConfigurationReference = 120000000000000000000017; buildSettings = {}; name = Debug; };
+  120000000000000000000016 = { isa = XCBuildConfiguration; baseConfigurationReference = 120000000000000000000017; buildSettings = {}; name = Release; };
+  120000000000000000000017 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = YanPi.xcconfig; sourceTree = "<group>"; };
+ };
+ rootObject = 120000000000000000000001;
+}
