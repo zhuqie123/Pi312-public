@@ -105,11 +105,16 @@ private struct Cover: View {
     let item: Article
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Label(item.turns.isEmpty && item.bookmark == nil ? "最近阅读" : "继续研读", systemImage: "bookmark.fill")
+            Label(item.turns.isEmpty && item.bookmark == nil && item.readingOffset == nil ? "最近阅读" : "继续研读", systemImage: "bookmark.fill")
                 .font(.subheadline.weight(.medium)).foregroundStyle(Color(red: 0.95, green: 0.84, blue: 0.61))
             Text(item.title).font(.system(.title2, design: .serif, weight: .semibold)).lineLimit(3)
             HStack {
-                Text(item.turns.isEmpty ? "开始阅读" : "\(item.turns.count) 轮问答")
+                if let offset = item.readingOffset, offset > 0 {
+                    Text("读到约 \(min(99, offset * 100 / max(1, item.body.utf16.count)))%")
+                } else {
+                    Text(item.turns.isEmpty ? "开始阅读" : "\(item.turns.count) 轮问答")
+                }
+                if item.drafts?.isEmpty == false { Text("有草稿") }
                 Spacer()
                 Image(systemName: "arrow.up.right")
             }.font(.subheadline)

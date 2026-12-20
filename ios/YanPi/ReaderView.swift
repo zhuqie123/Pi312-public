@@ -46,6 +46,11 @@ struct ReaderView: View {
                             if let bookmark = item.bookmark {
                                 Button("回到上次摘录", systemImage: "bookmark") { jump = bookmark }
                             }
+                            if let draft = item.drafts?.first {
+                                Button("继续草稿", systemImage: "square.and.pencil") {
+                                    destination = Destination(passage: draft.scope)
+                                }
+                            }
                             if let last = item.turns.last {
                                 Button("接着上次提问", systemImage: "bubble.left.and.bubble.right") {
                                     destination = Destination(passage: last.selection)
@@ -78,6 +83,10 @@ struct ReaderView: View {
                                 Button("制卡", systemImage: "rectangle.stack.badge.plus") {
                                     destination = Destination(passage: selection, makingCard: true)
                                 }
+                            } else if let draft = item.drafts?.first {
+                                Button("继续草稿", systemImage: "square.and.pencil") {
+                                    destination = Destination(passage: draft.scope)
+                                }
                             } else if let last = item.turns.last {
                                 Button("接着问", systemImage: "clock.arrow.circlepath") {
                                     destination = Destination(passage: last.selection)
@@ -103,7 +112,11 @@ struct ReaderView: View {
                     }
                 }
                 .task(id: folder) { await syncProgress(item) }
-                .onChange(of: readingOffset) { _, _ in savePosition() }
+                .task(id: readingOffset) {
+                    guard readingOffset != nil else { return }
+                    try? await Task.sleep(for: .milliseconds(450))
+                    if !Task.isCancelled { savePosition() }
+                }
                 .onDisappear { savePosition() }
                 .onChange(of: scenePhase) { _, phase in if phase != .active { savePosition() } }
                 .sheet(item: $destination) { request in
@@ -140,6 +153,7 @@ struct ReaderView: View {
         }
         .padding(.horizontal).padding(.vertical, 8).background(.regularMaterial)
         .task(id: query) {
+            if let selection, matches.contains(selection) { self.selection = nil }
             matches = []
             matchIndex = 0
             guard !query.trimmed.isEmpty else { return }
@@ -248,19 +262,37 @@ private struct ReadingText: UIViewRepresentable {
             DispatchQueue.main.async {
                 guard jump == target else { return }
                 jump = nil
+                context.coordinator.mark(target, in: view)
                 view.selectedRange = target.range
                 view.scrollRangeToVisible(NSRange(location: target.start, length: 1))
                 position = target.start
                 selection = target
             }
-        } else if selection == nil && view.selectedRange.length > 0 {
-            view.selectedRange = NSRange(location: view.selectedRange.location, length: 0)
+        } else if selection == nil {
+            context.coordinator.mark(nil, in: view)
+            if view.selectedRange.length > 0 {
+                view.selectedRange = NSRange(location: view.selectedRange.location, length: 0)
+            }
         }
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: ReadingText
+        private var marked: Passage?
         init(_ parent: ReadingText) { self.parent = parent }
+
+        // Search and citation jumps can occur while another control has focus.
+        func mark(_ target: Passage?, in view: UITextView) {
+            guard marked != target else { return }
+            let old = marked
+            marked = target
+            if let old { view.textStorage.removeAttribute(.backgroundColor, range: old.range) }
+            if let target {
+                view.textStorage.addAttribute(.backgroundColor, value: UIColor.systemYellow.withAlphaComponent(0.28),
+                                              range: target.range)
+            }
+        }
+
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange,
                       suggestedActions: [UIMenuElement]) -> UIMenu? {
             let span = Passage(range)
@@ -291,6 +323,7 @@ private struct ReadingText: UIViewRepresentable {
         func textViewDidChangeSelection(_ textView: UITextView) {
             let range = textView.selectedRange
             let picked = range.length > 0 ? Passage(range) : nil
+            if marked != picked { mark(nil, in: textView) }
             if parent.selection != picked { parent.selection = picked }
         }
     }
