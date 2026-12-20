@@ -170,16 +170,11 @@
       }
       const calTitle=cv==='month'?(recal.needsRecalibration?'新月校准':'月度规划'):cv==='week'?'本周规划':'今日安排'
       const cards={
-        14:shelf.mode==='focus'&&!readingSelection().length?{
-          tag:'拾页 · 研读准备',title:'先看材料，再独立判断',
-          body:'展开右侧摘录核对内容，点「开始研读」后我会先问一个问题。需要分析错因时，可勾选错题和当时的作答。',chips:[]
-        }:readingSelection().length?{
-          tag:'拾页 · 仅用所选材料',title:'从原文到考场',
-          body:'点击回答里的编号，可以回到对应段落。',
-          chips:[['这段会怎么考','从所选材料中找出一个可考的判断条件，说明考场上如何辨认，并给出原文依据。'],['辨析易混点','对照所选材料中的相近概念，找出能改变答案的条件，注明出处。']]
+        14:readingHasSource()?{
+          tag:'拾页 · 仅依据所选资料',title:readingSelection().length>1?'从哪里看出区别？':'这段会怎么考？',
+          chips:[['找判断依据','哪条条件会改变判断？请引用原文。'],['辨析易混点','对照易混概念，给一个最小对比例，注明出处。']]
         }:{
-          tag:'拾页 · 研读资料',title:'先选材料，再提问',
-          body:'勾选右侧资料，或打开一篇划选正文，点「只问选段」。未选择时，主对话保持普通模式。',chips:[]
+          tag:'拾页',title:'想读哪一段？',body:'勾选资料或划选正文。',chips:[]
         },
         11:{
           tag:({month:'月视图 '+curYm,week:'周视图 '+curWk.slice(5),day:'日视图 '+curDay.slice(5)})[cv],
@@ -287,7 +282,7 @@
           ${m.loopStatus && m.streaming ? '<div class="loop-status"><i class="t-spin"></i><span>' + esc(m.loopStatus) + '</span></div>' : ''}
           ${m.plan?.length ? renderPlanCard(m.plan) : ''}
           ${tools.length ? '<div class="tool-list">' + tools.map(renderToolCard).join('') + '</div>' : ''}
-          <div class="msg-md">${m.content ? renderMd(m.content,m) : (m.streaming ? '<span class="typing">正在装配上下文并推理…</span>' : '')}</div>
+          <div class="msg-md">${m.content ? renderMd(m.content,m) : (m.streaming && !m.loopStatus ? '<span class="typing">正在思考…</span>' : '')}</div>
           ${m.reading&&!m.reading.refs.length?'<small class="muted">本次回复没有可定位的引文</small>':''}
           ${!m.streaming && m.content ? `<div class="msg-actions">
             ${m.canvas ? '<button type="button" class="link" data-open-canvas="' + esc(JSON.stringify(m.canvas)) + '">查看详情 ↗</button>' : ''}
@@ -297,6 +292,16 @@
       </div>`
     }).join('') + '</div>'
     host.scrollTop = follow ? host.scrollHeight : oldTop
+  }
+
+  // Streaming text should not rebuild the entire history or close earlier tool details.
+  function updateReply(message) {
+    const host=$('#hMessages'), body=host.querySelector('.msg-ai:last-child .msg-body')
+    if (!body||chatMessages.at(-1)!==message) return renderMessages()
+    const follow=host.scrollHeight-host.clientHeight-host.scrollTop<48
+    body.querySelector('.loop-status')?.remove()
+    body.querySelector('.msg-md').innerHTML=renderMd(message.content,message)
+    if (follow) host.scrollTop=host.scrollHeight
   }
 
   function updateBell() {
@@ -461,10 +466,14 @@
     const raw = String(textOverride ?? input.value).trim()
     if (!raw) return
     $('#slashPop').hidden = true
+    const restoreDraft=()=>{
+      if(textOverride===undefined&&!input.value){input.value=raw;autoResizeInput()}
+    }
     const clearDraft=()=>{if(textOverride===undefined){input.value='';autoResizeInput()}}
 
     const search=raw.match(/^(?:请|帮我|请帮我)?(?:联网搜索|联网查一下|联网查|上网搜一下|上网搜索|网上查一下)[：: \t]*(.+)$/u)
     const scoped=view===14&&readingSelection().length
+    if(scoped&&!readingHasSource())return toast('请再选一份知识点、讲义或收藏作为依据')
     if(scoped&&(search||raw.startsWith("/")||mentionedNodes.length))return toast("请先清除拾页选区，再使用搜索、指令或 @ 节点")
     if(search&&!window.hasModelKey?.()){clearDraft();return runLocalSlash('/search '+search[1])}
     if (raw.startsWith('/')) {
@@ -513,7 +522,7 @@
     renderMentionStrip()
     if ($('#mentionPop')) $('#mentionPop').hidden = true
     const userMsg = { role: 'user', content: raw }
-    const aiMsg = { role: 'assistant', content: '', tools: [], plan: null, canvas: null, loopStatus: '第 1 轮 · 正在装配上下文与预装技能索引…', streaming: true }
+    const aiMsg = { role: 'assistant', content: '', tools: [], plan: null, canvas: null, loopStatus: scoped?'正在研读所选资料…':'正在思考…', streaming: true }
     chatMessages.push(userMsg, aiMsg)
     $('#hMessages').scrollTop=$('#hMessages').scrollHeight
     renderMessages()
@@ -563,7 +572,7 @@
           } else if (ev === 'loop_phase') {
             aiMsg.loopStatus = data.phase === 'reflecting'
               ? '正在整理学习记录…'
-              : `第 ${data.turn}/${data.maxTurns} 轮 · ` + (data.phase === 'acting' ? `调用工具 ${data.tool}…` : data.turn === 1 ? '思考规划中…' : '核验结果并继续推进…')
+              : scoped?'正在研读所选资料…':data.phase==='acting'?'正在查阅…':data.turn===1?'正在思考…':'正在整理回答…'
             renderMessages()
           } else if (ev === 'memory_updated') {
             kitCache=null
@@ -594,7 +603,7 @@
             aiMsg.loopStatus = ''
             if(data.text?.trim())markHint()
             aiMsg.content += data.text || ''
-            renderMessages()
+            updateReply(aiMsg)
           } else if (ev === 'done') {
             aiMsg.streaming = false
             aiMsg.loopStatus = ''
@@ -622,6 +631,7 @@
               render(5)
             }
           } else if (ev === 'error') {
+            restoreDraft()
             aiMsg.streaming = false
             aiMsg.loopStatus = ''
             aiMsg.content = (aiMsg.content ? aiMsg.content + '\n\n' : '') + '⚠️ ' + (data.error || '执行出错')
@@ -629,10 +639,12 @@
           }
         }
       }
+      if(aiMsg.streaming)throw Error('连接中断，请重试')
     } catch (e) {
+      restoreDraft()
       aiMsg.streaming = false
       aiMsg.loopStatus = ''
-      aiMsg.content = '⚠️ ' + (e.message || '连接失败')
+      aiMsg.content += '\n⚠️ ' + (e.message || '连接失败')
       renderMessages()
     } finally {
       aiMsg.streaming = false
@@ -760,7 +772,8 @@
     currentSessionId = sid
     chatMessages = r.messages || []
     $('#chatTitle').textContent = r.session.title
-    if ($('#hShell').classList.contains('fs-side')) window.setFullscreenPane?.('')
+    if (fsPane==='side') setFullscreenPane('')
+    if(view===14)showReadingChat()
     renderSidebar()
     renderMessages()
   }
@@ -771,7 +784,8 @@
     currentSessionId = ''
     chatMessages = []
     $('#chatTitle').textContent = '新对话'
-    if ($('#hShell').classList.contains('fs-side')) window.setFullscreenPane?.('')
+    if (fsPane==='side') setFullscreenPane('')
+    if(view===14)showReadingChat()
     renderSidebar()
     renderMessages()
     $('#hInput')?.focus()
@@ -877,7 +891,7 @@
     $('#openSideBtn').hidden = !col
   }
   $('#toggleSide').onclick = () => setSideCollapsed(true)
-  $('#openSideBtn').onclick = () => {setSideCollapsed(false);if(innerWidth<=1060&&canvasOpen)setFullscreenPane('side')}
+  $('#openSideBtn').onclick = () => {setSideCollapsed(false);if(innerWidth<=680||innerWidth<=1060&&canvasOpen)setFullscreenPane('side')}
 
   // Bell popover toggle
   $('#bell').onclick = e => {
@@ -993,9 +1007,10 @@
   }
   window.isHarnessStreaming=()=>streaming
   window.sendToHarness = prompt => {
-    if ($('#hShell').classList.contains('fs-canvas')) window.setFullscreenPane?.('')
+    if(view===14)showReadingChat()
+    else if(fsPane==='canvas')setFullscreenPane('')
     if (!window.hasModelKey?.()) {
-      $('#hInput').value = prompt; autoResizeInput(); $('#hInput').focus()
+      if(!$('#hInput').value){$('#hInput').value=prompt;autoResizeInput()}
       showSettings()
       return
     }

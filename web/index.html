@@ -36,6 +36,7 @@
    </div>
    <div class="h-chat-actions">
     <div class="h-chat-right" id="hQuickCanvas"></div>
+    <button type="button" id="readReturn" data-read="return">返回拾页</button>
     <button type="button" id="fsChatBtn" class="icon-btn" title="对话全屏" aria-label="对话全屏">⤢</button>
    </div>
   </header>
@@ -48,7 +49,7 @@
    <div class="h-composer">
     <div id="readingScope" hidden></div>
     <div class="h-mention-strip" id="mentionStrip" hidden></div>
-    <textarea id="hInput" rows="1" placeholder="问我考点，输入 @ 艾特知识库节点，或 / 呼出指令…"></textarea>
+    <textarea id="hInput" aria-label="向 Pi 提问" rows="1" placeholder="问我考点，输入 @ 艾特知识库节点，或 / 呼出指令…"></textarea>
     <div class="h-composer-bar">
      <div class="h-composer-tools">
       <button type="button" id="hImportBtn" class="h-chip-btn" title="导入 PDF / DOCX / TXT / MD 教材与讲义">导入资料</button>
@@ -68,7 +69,7 @@
  <section class="h-canvas" id="hCanvas" hidden aria-label="交互学习">
   <div class="work-head">
    <div class="work-path"><strong id="workTitle">学习区</strong><span id="workSub" class="work-sub"></span></div>
-   <div class="work-actions"><button type="button" id="expandWork" aria-controls="hCanvas" title="学习区全屏">全屏</button>
+   <div class="work-actions"><button type="button" class="on" id="readChat" data-read="chat">对话</button><button type="button" id="expandWork" aria-controls="hCanvas" title="学习区全屏">全屏</button>
    <button type="button" class="icon-btn" data-canvas="close" title="关闭学习区" aria-label="关闭学习区">×</button></div>
   </div>
   <div class="h-canvas-body" id="page"></div>

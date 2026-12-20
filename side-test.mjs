@@ -118,12 +118,18 @@ try{
  assert(!afterResolve.memorySystem.activated.allActivated.some(m=>m.id===mem1.item.id))
  assert.equal(afterResolve.memorySystem.activated.totalResolved,1)
  // Full multi-turn Agent Loop SSE test + Post-Turn Autonomous Memory Consolidation test
- const lessons=[]
+ const lessons=[],contextRequests=[]
  let loopCalls=0,autoMemCalls=0,hintRequest
  const mockLLM=createServer(async(mreq,mres)=>{
   let body='';for await(const b of mreq)body+=b
   const sendChunk=(delta,finish_reason=null)=>mres.write('data: '+JSON.stringify({id:'h'+Date.now(),object:'chat.completion.chunk',model:'mock-agent',choices:[{index:0,delta,finish_reason}]})+'\n\n')
   mres.writeHead(200,{'Content-Type':'text/event-stream'})
+  if(body.includes('上下文验证')&&!body.includes('Post-Turn Memory Consolidator')){
+   contextRequests.push(JSON.parse(body))
+   sendChunk({role:'assistant',content:'试着说明行为频率的变化。[1]'})
+   sendChunk({},'stop')
+   return mres.end('data: [DONE]\n\n')
+  }
   if(body.includes('单独提示测试')){
    hintRequest=JSON.parse(body)
    sendChunk({role:'assistant',content:'先考虑每位被试经历几种条件。'})
@@ -240,6 +246,34 @@ try{
    assert(sse.includes('event: done'),sse.slice(-400))
    return JSON.parse(sse.match(/event: session\ndata: (.*)/)[1]).session.id
   }
+  // Exercise actual model payloads. Long histories stay on disk, with isolated reading turns.
+  let thread
+  for(let i=0;i<10;i++){
+   const row=await req('sessions',{op:'local',sessionId:thread,userText:'普通对话'+i+'问'.repeat(500),reply:'答'.repeat(700)+'末尾追问'+i+'？'})
+   thread=row.sessionId
+  }
+  const article=await req('reading',{op:'save',title:'资料限定标题',body:'负强化使行为增加。'+'段落'.repeat(5000)})
+  const reader={canvas:'reading',selection:[{id:article.id}]}
+  await teach('上下文验证：负强化',reader,thread)
+  const isolated=JSON.stringify(contextRequests[0].messages)
+  assert(!contextRequests[0].tools?.length)
+  assert.match(isolated,/负强化使行为增加/)
+  assert.doesNotMatch(isolated,/普通对话|HARNESS_MEMORY_PROTOCOL|末尾追问/)
+  assert(isolated.length<2600)
+  await teach('上下文验证：行为频率呢？',reader,thread)
+  assert.match(JSON.stringify(contextRequests[1].messages),/试着说明行为频率/)
+  await teach('上下文验证：我想问一下，为什么？',null,thread)
+  assert.equal(autoMemCalls,1)
+  const normal=contextRequests[2].messages
+  const recent=JSON.stringify(normal.at(-1).content)
+  assert(recent.length<2800)
+  assert.match(recent,/末尾追问9/)
+  assert.doesNotMatch(recent,/普通对话0|负强化|试着说明行为频率/)
+  assert.doesNotMatch(JSON.stringify(normal),/资料限定标题|逐月掌握规划与月考|画像待补充缺口/)
+  const history=await req('sessions',{op:'get',sessionId:thread})
+  assert.equal(history.messages.length,26)
+  assert.equal(history.messages[1].content,'答'.repeat(700)+'末尾追问0？')
+  assert.doesNotMatch(history.session.summary,/负强化|试着说明行为频率/)
   await teach('教学验证：请讲讲这个概念',{canvas:'kb',k:0,teach:'concept'})
   assert.equal(lessons.length,2)
   assert(JSON.stringify(lessons[0].messages).includes('【概念课】'))
@@ -927,7 +961,7 @@ try{
  console.log('四单元考研科目确认与动态科目页生成（专业课 / 外语 / 政治按需建页与不考剔除）通过')
  console.log('常开联网调研 + 独立课程基础认知档案（零个人记忆污染）+ 按需预设模块由用户决定开启通过')
  console.log('三大独立知识库分区（专业课知识库 / 外语知识库 / 政治知识库 · 磁盘与前端完全隔离）通过')
- console.log('教材导入引导协议（晚点再导明示入口）与对话 @艾特知识库节点精准注入通过')
+ console.log('按需提示教材导入、引用知识库节点与资料问答隔离通过')
  console.log('上下文全链路瘦身（System Prompt 去重 + 动态工具组按需热挂载 + 记忆巩固引擎智能门控）通过')
  console.log('AI 原生统一错题本（自动收题/去重累计/四分法归因/变式迁移消灭/按需挂载工具零膨胀）通过')
  console.log('File-Over-App 双向知识库引擎（外部 .md 反向同步/人类主权区锁死/错题与规划[[节点]]联动/AI文件工具链）通过')

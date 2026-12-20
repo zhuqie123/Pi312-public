@@ -2,33 +2,49 @@
 const shelf={rows:[],errors:[],query:'',tab:'收藏',mode:'list',selected:new Map(),doc:null,remote:[],ref:null}
 const readingViewKey=()=>shelf.mode+':'+(shelf.doc?.id||shelf.focus?.k||shelf.tab)
 const readingSelection=()=>Array.from(shelf.selected.values(),({title,...entry})=>entry)
+const readingEntry=({id,title,version,range})=>({id,title,version,range})
+const focusPicked=s=>{
+ const entry=shelf.selected.get(s.id)
+ return entry?.version===s.version&&entry.range?.start===s.range.start&&entry.range.end===s.range.end
+}
+const readingHasSource=()=>[...shelf.selected.keys()].some(id=>!id.startsWith('mistake:'))
 const readingApi=(op,data={})=>api('reading',{...data,op})
 const readButton=(action,label,cls='')=>`<button type="button" class="${cls}" data-read="${esc(action)}">${esc(label)}</button>`
+function showReadingChat(){
+ if(matchMedia('(max-width:680px)').matches){
+  if(fsPane!=='chat')setFullscreenPane('chat')
+ }else if(fsPane==='canvas')setFullscreenPane('')
+}
 function syncReadingScope(){
  const el=$('#readingScope'),rows=[...shelf.selected.values()]
  el.hidden=view!==14||!rows.length
+ $('#readChat').textContent=rows.length?'提问 · '+rows.length:'对话'
  const input=$('#hInput')
  input.dataset.normalHint??=input.placeholder
- input.placeholder=el.hidden?input.dataset.normalHint:'就已选资料提问，例如「作者的依据是什么？」'
+ const chars=rows.reduce((sum,r)=>sum+(r.range?r.range.end-r.range.start:0),0)
+ input.placeholder=el.hidden?input.dataset.normalHint:!readingHasSource()?'请补选一份依据':chars?'问这段，或直接回答 Pi 的问题…':'就所选资料提问…'
  $('#hSlashBtn').hidden=$('#hMentionBtn').hidden=!el.hidden
- el.innerHTML=el.hidden?'':`<span>仅依据${rows[0]?.range?rows.length+' 段摘录':rows.length+' 份资料'}</span>`+
-  rows.map(r=>`<button data-read="remove:${r.id}" title="移除 · ${esc(r.title)}">${esc(r.title)} ×</button>`).join('')
+ if(!el.hidden)$('#slashPop').hidden=$('#mentionPop').hidden=true
+ el.innerHTML=el.hidden?'':`<span>仅依据${chars?rows.length+' 段 · '+chars+' 字':rows.length+' 份资料'}</span>`+
+  rows.map(r=>`<button data-read="remove:${esc(r.id)}" aria-label="移除 ${esc(r.title)}" title="移除 · ${esc(r.title)}"><span>${esc(r.title)}</span> ×</button>`).join('')
 }
 function resetReadingSelection(){
  shelf.selected.clear()
- syncReadingScope()
- if(view===14)syncReadingControls()
+ syncReadingControls()
 }
 function syncReadingControls(){
  syncReadingScope()
  for(const el of document.querySelectorAll('[data-pick]'))el.checked=shelf.selected.has(el.dataset.pick)
+ for(const el of document.querySelectorAll('.read-focus-list [data-source]'))el.checked=focusPicked(shelf.focus.sources[+el.dataset.source])
+ const begin=$('[data-read="beginFocus"]')
+ if(begin)begin.disabled=!readingHasSource()
  if($('#readStudy'))$('#readStudy').hidden=!shelf.selected.size||!['list','reader'].includes(shelf.mode)
  window.renderHarnessWelcome?.()
 }
 function chooseReading(row,range){
  if(range||[...shelf.selected.values()].some(r=>r.range))shelf.selected.clear()
  if(shelf.selected.size>=6&&!shelf.selected.has(row.id))throw Error('一次最多选择 6 份资料')
- shelf.selected.set(row.id,{id:row.id,title:row.title,version:row.version,range})
+ shelf.selected.set(row.id,readingEntry({...row,range}))
  syncReadingControls()
 }
 function refreshReader(){
@@ -55,7 +71,7 @@ async function viewReading(id,ref=null){
 }
 async function openReadingCitation(ref){
  if(shelf.mode==='edit'||shelf.mode==='note'){render(14);return toast('请先保存或取消拾页草稿')}
- if(view!==14)render(14)
+ if(view!==14||fsPane==='chat')render(14)
  try{await viewReading(ref.id,ref)}
  catch(e){
   shelf.mode='snapshot';shelf.ref=ref;shelf.doc=null
@@ -92,10 +108,13 @@ function readingSuggestions(){
 async function openReadingFocus(k,wrongId){
  if(['edit','note'].includes(shelf.mode)){render(14);return toast('请先保存或取消拾页草稿')}
  const focus=await readingApi('focus',{k,wrongId})
- resetReadingSelection()
  shelf.doc=null;shelf.ref=null;shelf.focus=focus;shelf.mode='focus'
- focus.sources.forEach(s=>{s.include=!s.id.startsWith('mistake:')})
+ selectFocusSources(focus.sources.filter(s=>!s.id.startsWith('mistake:')))
  render(14)
+}
+function selectFocusSources(sources){
+ // The preview, composer and request share one selection in stable source order.
+ shelf.selected=new Map(sources.map(s=>[s.id,readingEntry(s)]))
 }
 function readingFocus(){
  const f=shelf.focus
@@ -106,23 +125,20 @@ function readingFocus(){
  <h2>${esc(f.title)}</h2>
  <p class="read-meta">${esc(reason||'先独立判断，再对照证据。')}</p>
  <div class="read-focus-list">${f.sources.map((s,i)=>`<div><label>
- <input type="checkbox" data-source="${i}" ${s.include?'checked':''}><strong>${esc(s.title)}</strong></label>
- <details><summary>${esc(s.platform)} · 查看将发送的 ${s.preview.length} 字</summary><div>${esc(s.preview)}</div></details></div>`).join('')}</div>
- <p class="read-meta">${f.sources.length===1?'只找到当前知识点，可导入更多相关材料。':''}点「开始研读」后，勾选的摘录会发送给模型。修改勾选后请重新开始。</p>
- <div class="read-line">${readButton('beginFocus','开始研读','primary')}
+ <input type="checkbox" data-source="${i}" ${focusPicked(s)?'checked':''}><strong>${esc(s.title)}</strong></label>
+ <details><summary>${esc(s.platform)} · 预览 ${s.preview.length} 字</summary><div>${esc(s.preview)}</div></details></div>`).join('')}</div>
+ <p class="read-meta">提问或开始研读时，只发送勾选的摘录和同组问答。</p>
+ <div class="read-line"><button type="button" class="primary" data-read="beginFocus" ${readingHasSource()?'':'disabled'}>开始研读</button>
  ${readButton('schedule',planned?'查看明日复测':'安排明日复测','on')}</div>`
 }
 function beginReadingFocus(){
- const f=shelf.focus,chosen=f.sources.filter(s=>s.include)
- if(!chosen.some(s=>!s.id.startsWith('mistake:')))return toast('请至少选一份知识点、讲义或收藏作为依据')
+ const f=shelf.focus
+ if(!readingHasSource())return toast('请至少选一份知识点、讲义或收藏作为依据')
  if(window.isHarnessStreaming())return toast('请等待当前回复结束')
- shelf.selected.clear()
- for(const {id,title,range,version} of chosen)shelf.selected.set(id,{id,title,range,version})
- syncReadingControls()
- const wrong=chosen.some(s=>s.id.startsWith('mistake:'))
+ const wrong=readingSelection().some(s=>s.id.startsWith('mistake:'))
  const goal=({L1:'区分容易混淆的选项',L2:'闭卷组织得分要点',L3:'换情境判断规则是否适用'})[f.level]||'说清判断依据'
- const task=wrong?'先沿我的实际错答找第一处判断分岔。只问我一个能确认错因的问题，不要猜我的想法。':'先出一个能暴露误解的短情境，只问我会怎样判断和为什么，不给出答案。'
- return window.sendToHarness('带我研读「'+f.title+'」，目标是'+goal+'。'+task+'等我回答后，再引用原文讲清我卡住的一步，最后只改变一个条件让我重新判断。材料不足时指出缺口。')
+ const task=wrong?'先问我一个问题确认错因':'先给一个情境，问我怎么判断，别给答案'
+ return window.sendToHarness('研读「'+f.title+'」，练习'+goal+'。'+task+'。等我答完再用原文讲解，换一个条件考我。')
 }
 async function planReadingCheck(){
  const f=shelf.focus
@@ -168,7 +184,7 @@ function readingList(){
  <nav class="read-line read-tabs">${tabs.map(t=>readButton('tab:'+t,t,shelf.tab===t?'on':'link')).join('')}</nav>
  ${readingSuggestions()}
  ${shelf.errors.map(e=>'<p>'+esc(e.file+' · '+e.error)+'</p>').join('')}
- <p class="read-meta">${shelf.query?readButton('clear','清除搜索','link')+' · ':''}${shown.length} 份 · 勾选后在主对话提问，最多 6 份</p>
+ <p class="read-meta">${shelf.query?readButton('clear','清除搜索','link')+' · ':''}${shown.length} 份 · 最多选 6 份</p>
  ${shown.map(r=>`<div class="read-row">${readingPick(r)}
  <button data-read="open:${r.id}"><strong>${r.starred?'★ ':''}${esc(r.title)}</strong>
  <span class="read-meta">${esc([r.folder,r.author||r.platform,r.tags,r.is_read?'已读':'',r.marks?r.marks+' 处划线':'',!r.readable?'仅链接，待补正文':''].filter(Boolean).join(' · '))}</span>
@@ -208,7 +224,7 @@ function readingPage(){
   <h2>${esc(d.title)}</h2><p class="read-meta">${esc([d.folder,d.author,d.platform,d.tags,ref?.loc].filter(Boolean).join(' · '))}
   ${d.url?`<a href="${esc(d.url)}" rel="noopener noreferrer" target="_blank">原网页 ↗</a>`:''}</p>
   ${ref&&!readingHit(d,ref)?snapshot:''}
-  ${d.body.trim()?`<div class="read-line read-actions"><label>${readingPick(d)} 加入提问</label>${readButton('ask','只问选段')}${page?readButton('note','写标注'):''}</div>
+  ${d.body.trim()?`<div class="read-line read-actions"><label>${readingPick(d)} 加入提问</label>${readButton('ask','只问本篇','on') + '<button type="button" data-read="explain" hidden>讲这段</button>'}${page?readButton('note','写标注'):''}</div>
   <article id="readBody">${markedReading(d,ref)}</article>`:'<p>仅保存了链接，编辑补充正文后即可提问。</p>'}
   ${d.images?.length?'<details><summary>原文配图链接 · '+d.images.length+'</summary>'+d.images.map((url,i)=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">图片 '+(i+1)+' ↗</a> ').join('')+'</details>':''}
   ${page&&d.notes?'<h3>我的标注</h3><div class="read-notes">'+esc(d.notes)+'</div>':''}`
@@ -259,8 +275,9 @@ document.addEventListener('submit',async e=>{
 document.addEventListener('change',async e=>{
  const el=e.target
  if(el.dataset.source!=null&&el.closest('.read-focus-list')){
-  shelf.focus.sources[+el.dataset.source].include=el.checked
-  resetReadingSelection()
+  const source=shelf.focus.sources[+el.dataset.source]
+  selectFocusSources(shelf.focus.sources.filter(s=>s===source?el.checked:focusPicked(s)))
+  syncReadingControls()
   return
  }
  if(el.dataset.pick){
@@ -284,13 +301,23 @@ document.addEventListener('change',async e=>{
  shelf.tab='导入资料';shelf.mode='list';shelf.query=''
  await loadShelf()
 })
+document.addEventListener('selectionchange',()=>{
+ if(view!==14||shelf.mode!=='reader')return
+ const btn=$('[data-read="ask"]'),article=$('#readBody'),sel=window.getSelection()
+ if(!btn||!article)return
+ const active=!sel.isCollapsed&&article.contains(sel.anchorNode)&&article.contains(sel.focusNode)
+ btn.textContent=active?'只问选段':'只问本篇'
+ $('[data-read="explain"]').hidden=!active
+})
 document.addEventListener('mousedown',e=>{
- if(e.target.closest('[data-read="ask"],[data-read="note"]'))e.preventDefault()
+ if(e.target.closest('[data-read="ask"],[data-read="explain"],[data-read="note"]'))e.preventDefault()
 })
 document.addEventListener('click',async e=>{
  const el=e.target.closest('[data-read]')
  if(!el)return
  const a=el.dataset.read,d=shelf.doc
+ if(a==='chat'){showReadingChat();return $('#hInput').focus()}
+ if(a==='return')return setFullscreenPane('')
  if(a.startsWith('focus:')){
   const [,k,wrongId]=a.split(':')
   return openReadingFocus(+k,wrongId?+wrongId:undefined)
@@ -301,6 +328,7 @@ document.addEventListener('click',async e=>{
   return refreshReader()
  }
  if(a==='resume'){
+  selectFocusSources(shelf.focus.sources.filter(focusPicked))
   shelf.doc=shelf.ref=null;shelf.mode='focus'
   return refreshReader()
  }
@@ -331,12 +359,16 @@ document.addEventListener('click',async e=>{
  if(a.startsWith('pull:'))return savedReading(await readingApi('pull',{key:shelf.remote[+a.slice(5)].id}))
  if(a.startsWith('open:'))return viewReading(a.slice(5))
  if(['starred','archived','is_read'].includes(a))return savedReading(await readingApi('save',{id:d.id,version:d.version,[a]:!d[a]}))
- if(a==='ask'||a==='note'){
-  const range=readingRange()
-  if(a==='ask'){
-   if(!range)return toast('请先在正文中划选一段文字')
-   chooseReading(d,range)
-   if(fsPane==='canvas')setFullscreenPane('')
+ if(a==='ask'||a==='explain'||a==='note'){
+  let range
+  try{range=readingRange()}catch(err){return toast(err.message)}
+  if(a!=='note'){
+   if(!range&&(a==='explain'||el.textContent==='只问选段'))return toast('请重新划选正文')
+   if(a==='explain'&&window.isHarnessStreaming())return toast('请等待当前回复结束')
+   shelf.selected.clear()
+   chooseReading(d,range||undefined)
+   if(a==='explain')return window.sendToHarness('用一个简短的例子讲清这段话，指出最容易误解的条件。')
+   showReadingChat()
    return $('#hInput').focus()
   }
   shelf.start=range?.start||0;shelf.quote=range?d.body.slice(range.start,range.end):''

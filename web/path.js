@@ -23,14 +23,11 @@ function nextStep(){
  const userFilesCount=(S.files||[]).filter(f=>f.name!==S.pack&&!/^内置示范/.test(f.name)).length
  const deferImport=typeof localStorage!=='undefined'&&localStorage.getItem('yanpi_defer_import')==='1'
  const showImportGuide=!needConfirm&&ep.slotsConfirmed&&userFilesCount===0&&!deferImport
- const showDeferredTip=!needConfirm&&ep.slotsConfirmed&&userFilesCount===0&&deferImport&&typeof window.yanpiImportTipDismissed==='undefined'
  const importGuideHtml=showImportGuide
   ? '<section class="slot-setup is-home">'+
      '<div class="row"><div><h3 style="margin:0">导入教材或讲义</h3><small class="muted">支持 PDF / DOCX / MD / TXT，导入后自动建库并支持 @节点</small></div>'+
      '<div class="row" style="gap:8px">'+btn('导入教材','path:importNow','primary')+btn('晚点再导','path:importLater','secondary')+'</div></div>'+
     '</section>'
-  : showDeferredTip
-  ? '<section class="import-tip-bar"><div>后续导入入口：① 对话框左下角 <b>「导入资料」</b>；② 右侧 <b>「知识库 → 资料导入」</b>。</div><button type="button" class="link" data-do="path:hideImportTip">知道了</button></section>'
   : ''
  const primaryLabel=({plan:'排今日',recall:'去抽背',slot:'继续日程',drill:'重做模拟',retry:'刷错题'})[n.type]||'开始'
  return '<div class="today-hub">'+
@@ -97,11 +94,8 @@ function pathAction(a){
  if(a==='path:importNow')return openCanvasDirective({view:'kb',kbView:'files'})
  if(a==='path:importLater'){
   try{localStorage.setItem('yanpi_defer_import','1')}catch{}
-  delete window.yanpiImportTipDismissed
-  window.renderHarnessWelcome?.()
-  return toast('已记下：之后可点输入框左下角「导入资料」，或进「知识库 → 资料与记录」随时导入教材')
+  return window.renderHarnessWelcome?.()
  }
- if(a==='path:hideImportTip'){window.yanpiImportTipDismissed=true;return window.renderHarnessWelcome?.()}
  if(a==='path:week')return openCanvasDirective({view:'calendar',calView:'week',day:S.today})
  if(a==='path:dueKb'){
   const firstDue=S.learning.dueKs[0]

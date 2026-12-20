@@ -604,8 +604,8 @@ function agentArchPage(){
  const loopSteps=[['1. Observe','按轮次轻量路由焦点课程与 Tier 2/3 记忆'],['2. Load Pack/Skill','按需加载课程切片与 '+k.skills.length+' 项裁剪技能'],['3. Plan','多步任务调用 set_plan 展示实时步骤'],['4. Act','调用 '+k.tools.length+' 个动态裁剪工具自动执行'],['5. Verify','工具自纠错提示与状态校验'],['6. Auto-Memory','回合末底层记忆引擎反思更新 Tier 2/3']]
  const cb=k.contextBudget||null
  const memTiers=[
-  ['Tier 1 · 单会话工作记忆','单会话隔离','当前会话最近 8 条消息 + 超 14 条自动压缩滚动摘要。仅在本会话内生效，新建对话即清空隔离。'],
-  ['Tier 2 · 全局常驻核心','每轮 100% 激活','PROFILE.md + LEARNER_STATE.md + 本轮路由焦点快照。跨会话共享，并受 O(1) 上下文预算保护。'],
+  ['Tier 1 · 单会话工作记忆','单会话隔离','普通对话保留最近 8 条及更早的摘要。资料问答只带同组最近两轮。'],
+  ['Tier 2 · 全局常驻核心','按需使用','普通对话参考画像和当前任务，跳过空白模板。'],
   ['Tier 3 · 全局按需激活','每轮 Top 8 精准召回','结构化记忆库（误区/口诀/习惯/复查/里程碑）。按课程/学科路由召回，杜绝跨科干扰。'],
   ['Tier 4 · 情景与课程包冷库','默认 0 Token 占用','历史会话归档、全部未挂载课程大纲/阅卷细则/易混库默认休眠，按需调 load_course_pack / recall_memory 懒加载。']
  ]
