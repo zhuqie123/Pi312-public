@@ -1,7 +1,7 @@
 ﻿[Setup]
 AppId=app.pi312.study
 AppName=研pi
-AppVersion=0.8.1
+AppVersion=0.8.2
 AppPublisher=研pi
 DefaultDirName={localappdata}\Programs\YanPi
 DefaultGroupName=研pi

@@ -146,6 +146,20 @@ function initProviderUI(){
  $('#key').oninput=()=>{updateConnectionBadge()}
  $('#key').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();saveModelConfigUI(false)}})
  $('#saveModelCfg').onclick=()=>saveModelConfigUI(false)
+ $('#activateStudy').onclick=async()=>{
+  const field=$('#studyAccess')
+  const parts=/^YP1 (https:\/\/[a-zA-Z0-9.-]+(?::\d{1,5})?) (yp_[\w-]{43})$/.exec(field.value.trim())
+  if(!parts)return toast('请粘贴完整的研pi接入码')
+  let origin
+  try{origin=new URL(parts[1]).origin}catch{return toast('接入地址无效')}
+  if(!confirm('将更换本机模型配置。提问和引用资料会通过 '+origin+' 发送给模型。确认信任该地址并保存？'))return
+  const res=await api('model-config',{op:'save',preset:'custom',model:'yanpi',baseUrl:origin+'/v1',key:parts[2]})
+  if(S){S.modelConfig=res.modelConfig;S.hasKey=res.hasKey}
+  field.value='';$('#key').value='';$('#accessPanel').open=false
+  syncProviderUI(res.modelConfig)
+  toast('研pi接入码已保存')
+ }
+ $('#preferences').addEventListener('close',()=>{$('#studyAccess').value=''})
  $('#clearModelCfg').onclick=async()=>{
   const res=await api('model-config',{op:'clear'})
   if(S){S.modelConfig=res.modelConfig;S.hasKey=res.hasKey}

@@ -40,6 +40,30 @@ def exercise(playwright, name):
         expect(page.locator("h1")).to_contain_text("负强化")
         page.evaluate("navigator.serviceWorker.ready.then(()=>true)")
         screenshot("shelf")
+        # A private, deterministic gateway stub. No student credential or paid API is used.
+        fake_key = "yp_" + "A"*43
+        def check_access(route):
+            if route.request.method=="OPTIONS":
+                route.fulfill(status=204,headers={"Access-Control-Allow-Origin":url.rstrip("/"),
+                    "Access-Control-Allow-Methods":"GET","Access-Control-Allow-Headers":"Authorization"})
+                return
+            assert route.request.headers.get("authorization") == "Bearer " + fake_key
+            route.fulfill(json={"remaining":32100},headers={"Access-Control-Allow-Origin":url.rstrip("/")})
+        page.route("https://study.example.org/v1/usage",check_access)
+        page.on("dialog", lambda d: d.accept())
+        click("prefs")
+        page.get_by_text("使用研pi接入码",exact=True).click()
+        page.fill("#invite","YP1 https://study.example.org "+fake_key)
+        click("activate")
+        expect(page.locator("aside")).to_contain_text("32100")
+        click("prefs")
+        expect(page.locator("#allowance")).to_contain_text("32100")
+        click("close")
+        with page.expect_download() as export:
+            click("prefs")
+            click("export")
+        assert fake_key not in export.value.path().read_text()
+        click("close")
         click("add")
         page.locator("#file").set_input_files({"name":"笔记.md","mimeType":"text/markdown",
           "buffer":'---\ntitle: "学习资料"\ntype: shiye\n---\n难点 <img src=x> \n<!-- shiye:annotations -->\n隐私'.encode()})
@@ -88,7 +112,6 @@ def exercise(playwright, name):
         assert len(saved["data"]["history"]) == 4
         assert saved["data"]["cards"][0]["level"] == 1
         assert "隐私" not in json.dumps(saved, ensure_ascii=False)
-        page.on("dialog", lambda d: d.accept())
         page.locator("#file").set_input_files({"name":"study.json","mimeType":"application/json",
             "buffer":json.dumps(saved).encode()})
         expect(page.locator("h1")).to_have_text("学习资料")

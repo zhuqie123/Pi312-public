@@ -26,5 +26,5 @@ cp desktop/START.txt "$W/"
 codesign --force --sign - "$M/MacOS/node"
 codesign --force --sign - "$M/.."
 codesign --verify --strict "$M/.."
-(cd "$STAGE/Mac" && COPYFILE_DISABLE=1 zip -q -X -y -r -3 "$STAGE/Pi312-v0.8.1-Mac-arm64.zip" Pi312.app START.txt Pi312.command)
-(cd "$STAGE/Windows" && COPYFILE_DISABLE=1 zip -q -X -r -3 "$STAGE/Pi312-v0.8.1-Windows-x64.zip" Pi312)
+(cd "$STAGE/Mac" && COPYFILE_DISABLE=1 zip -q -X -y -r -3 "$STAGE/Pi312-v0.8.2-Mac-arm64.zip" Pi312.app START.txt Pi312.command)
+(cd "$STAGE/Windows" && COPYFILE_DISABLE=1 zip -q -X -r -3 "$STAGE/Pi312-v0.8.2-Windows-x64.zip" Pi312)

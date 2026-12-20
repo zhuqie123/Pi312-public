@@ -6,6 +6,19 @@ final class StudyCoreTests: XCTestCase {
     private let body = "📚工作记忆\n加工信息"
     private let span = Passage(NSRange(location: 2, length: 4))
 
+    func testGatewayInvitation() throws {
+        let token = "yp_" + String(repeating: "A", count: 43)
+        let service = try Provider.invitation("YP1 https://ai.example.org " + token)
+        let req = try service.chatRequest(system: "研pi", input: "问题", tokens: 650)
+        XCTAssertEqual(req.url?.absoluteString, "https://ai.example.org/v1/chat/completions")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "Authorization"), "Bearer " + token)
+        XCTAssertEqual(service.model, "yanpi")
+        for invalid in ["http://example.org", "https://example.org@other.com", "https://example.org/path"] {
+            XCTAssertThrowsError(try Provider.invitation("YP1 " + invalid + " " + token))
+        }
+        XCTAssertThrowsError(try Provider.invitation("YP1 https://example.org sk-personal"))
+    }
+
     func testUTF16SelectionValidatesBothEnds() {
         XCTAssertEqual(span.text(in: body), "工作记忆")
         XCTAssertNil(Passage(NSRange(location: 0, length: 1)).text(in: "e\u{301}"))

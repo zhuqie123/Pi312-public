@@ -26,7 +26,7 @@ codesign --verify --strict --deep "$app"
 if [[ "$arch" == x86_64 && "$(sysctl -in sysctl.proc_translated || true)" != 1 ]]; then
   pkg=out/YanPi-macOS-x86_64.pkg
   pkgbuild --component "$app" --install-location /Applications \
-    --identifier app.pi312.study --version 0.8.1 "$pkg"
+    --identifier app.pi312.study --version 0.8.2 "$pkg"
   expanded="$RUNNER_TEMP/expanded"
   pkgutil --expand-full "$pkg" "$expanded"
   installed="$expanded/Payload/YanPi.app/Contents"

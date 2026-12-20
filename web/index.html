@@ -96,6 +96,11 @@
    <div id="modelSettings">
  <h3>模型与隐私</h3>
  <p>接入模型后，研pi 可以根据当前任务和学习记录答疑。离线也能阅读知识卡、做内置练习和管理日历。</p>
+ <details id="accessPanel">
+  <summary>使用研pi接入码</summary>
+  <label class="ob-field">接入码<input type="password" id="studyAccess" placeholder="粘贴完整接入码" autocomplete="off"></label>
+  <button type="button" class="primary" id="activateStudy">连接并记住</button>
+ </details>
  <label class="ob-field">模型预设
   <select id="providerPreset">
    <option value="deepseek-flash">DeepSeek Flash（默认）</option>

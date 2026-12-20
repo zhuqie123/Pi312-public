@@ -133,12 +133,27 @@ enum KeyStore {
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var config = Provider()
+    @State private var accessCode = ""
     @State private var stored = false
     @State private var error: String?
 
     var body: some View {
         NavigationStack {
             Form {
+                Section("使用研pi接入码") {
+                    SecureField("粘贴完整接入码", text: $accessCode)
+                        .textContentType(.password)
+                    if let service = try? Provider.invitation(accessCode) {
+                        Text("提问和引用资料将经 \(service.endpoint) 发送给模型。")
+                            .font(.footnote)
+                        Button("信任该服务并保存") {
+                            do { try KeyStore.save(service); dismiss() }
+                            catch { self.error = error.localizedDescription }
+                        }
+                    } else if !accessCode.isEmpty {
+                        Text("请核对接入码是否完整。").font(.footnote)
+                    }
+                }
                 Section {
                     TextField("模型名称", text: $config.model)
                     SecureField("API Key", text: $config.key)
@@ -173,6 +188,7 @@ struct SettingsView: View {
                         do { try KeyStore.save(config); dismiss() }
                         catch { self.error = error.localizedDescription }
                     }
+                    .disabled(!accessCode.isEmpty)
                 }
             }
         }

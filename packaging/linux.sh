@@ -28,7 +28,7 @@ Categories=Education;
 DESKTOP
 cat > "$stage/DEBIAN/control" <<'DEB'
 Package: yanpi
-Version: 0.8.1
+Version: 0.8.2
 Section: education
 Priority: optional
 Architecture: amd64

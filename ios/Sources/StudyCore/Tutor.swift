@@ -96,6 +96,21 @@ struct Provider: Codable {
     var model = "deepseek-flash"
     var key = ""
 
+    static func invitation(_ text: String) throws -> Provider {
+        let code = text.trimmed
+        guard code.range(of: #"^YP1 https://[a-zA-Z0-9.-]+(:[0-9]{1,5})? yp_[a-zA-Z0-9_-]{43}$"#,
+                         options: .regularExpression) != nil else {
+            throw StudyError("请粘贴完整的研pi接入码。")
+        }
+        let parts = code.components(separatedBy: " ")
+        let provider = Provider(endpoint: parts[1] + "/v1/chat/completions", model: "yanpi", key: parts[2])
+        let url = try provider.validate()
+        if let port = url.port, !(1...65535).contains(port) {
+            throw StudyError("接入地址无效。")
+        }
+        return provider
+    }
+
     func validate() throws -> URL {
         guard let url = URL(string: endpoint), url.scheme?.lowercased() == "https",
               let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
