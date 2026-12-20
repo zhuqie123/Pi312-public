@@ -158,7 +158,7 @@ initProviderUI()
 
 function toast(t){clearTimeout(timer);if($('dialog').open){$('#prefStatus').textContent=t;timer=setTimeout(()=>$('#prefStatus').textContent='',4200);return}$('#toast').hidden=false;$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').hidden=true,4200)}
 async function api(route,data={},file){
- const r=await fetch('/'+route,{method:'POST',headers:{'X-Study':$('meta[name=token]').content,filename:file?encodeURIComponent(file.name):''},body:file||JSON.stringify(data)})
+ const r=await fetch('/'+route,{method:'POST',keepalive:route==='reading-progress',headers:{'X-Study':$('meta[name=token]').content,filename:file?encodeURIComponent(file.name):''},body:file||JSON.stringify(data)})
  const j=await r.json();if(!r.ok)throw Error(j.error);return j
 }
 window.onunhandledrejection=e=>toast(e.reason?.message||String(e.reason))

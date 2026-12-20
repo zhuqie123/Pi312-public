@@ -302,6 +302,15 @@ export function createReadingRoom({dir,all,date,topics,mistakes,remote=readShiye
    case 'list':return list(p.query)
    case 'read':{const {parts,...doc}=read(p.id);return doc}
    case 'save':return {id:save(p)}
+   case 'import-page':{
+    const raw=String(p.text??'').replace(/^\uFEFF/,'').replace(/\r\n/g,'\n')
+    const {meta}=parseFrontmatter(raw)
+    const start=raw.indexOf('\n---\n',4)+5,stop=raw.indexOf(divider,start)
+    if(meta.type!=='shiye'||start<5||stop<start||typeof meta.title!=='string')throw Error('拾页文件不完整，请重新导出正文')
+    const body=raw.slice(start,stop).replace(/\n\n$/,'')
+    const known=scan().find(r=>r.id&&r.title===meta.title&&r.body===body)
+    return {id:known?.id||save({title:meta.title,platform:'拾页',body})}
+   }
    case 'import':return {id:save(fromShiye(p.card),true)}
    case 'note':return {id:note(p)}
    case 'library':return {rows:(await remote()).map(c=>({id:c.id,title:c.record.title,folder:c.folder,platform:c.record.platform}))}

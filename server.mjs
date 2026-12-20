@@ -1,3 +1,4 @@
+import {createReadingProgress} from './reading-progress.mjs'
 import {createReadingRoom,readingPriorities} from './shiye.mjs'
 import {teachingEvidence} from './teaching.mjs'
 import {createAdmissions} from './admissions.mjs'
@@ -60,6 +61,7 @@ const searchAll=query=>{
 }
 const mistakes=createMistakeBook({db,all,run,date,getProfile:()=>profiles.get()})
 const readingRoom=createReadingRoom({dir,all,date,mistakes,topics:()=>book.dashboard([]).list})
+const readingProgress=createReadingProgress({db,room:readingRoom})
 const practice=drills({readingRoom,db,all,run,date,tutor,searchAll,searchWeb,book})
 const syncMistakeToVault=(m,unlink=false)=>{
  if(!m)return
@@ -314,6 +316,7 @@ const api=async(req,buf)=>{
  }
  switch(req.url){
  case '/vault-version':return {kb:vaultSync.revision,admissions:admissions.revision}
+ case '/reading-progress':return readingProgress(p)
  case '/reading':{
   if(p.op!=='check')return readingRoom.handle(p)
   if(p.day>date())return {scheduled:p.day}

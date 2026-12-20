@@ -57,7 +57,8 @@ async function openReading(){
 }
 async function loadShelf(){
  const query=shelf.query
- const data=await readingApi('list',{query})
+ const [data,status]=await Promise.all([readingApi('list',{query}),api('reading-progress',{op:'status'})])
+ shelf.relay=status.enabled
  if(query!==shelf.query)return
  shelf.rows=data.rows;shelf.errors=data.errors
  if(shelf.mode==='list')refreshReader()
@@ -68,6 +69,7 @@ async function viewReading(id,ref=null){
  shelf.doc=doc;shelf.ref=ref;shelf.mode='reader'
  refreshReader()
  if(ref)$('#readingHit')?.scrollIntoView({block:'center'})
+ else await resumePosition(doc)
 }
 async function resumeReading(reading,button){
  if(['edit','note','import'].includes(shelf.mode)){
@@ -203,6 +205,9 @@ function readingList(){
  })
  return `<div class="read-line"><form id="readSearch"><input type="search" placeholder="搜标题、正文、收藏夹或标签" aria-label="查找资料" value="${esc(shelf.query)}"><button>搜索</button></form>
  ${readButton('import','导入')+readButton('new','＋ 摘录','primary')}</div>
+ <details class="read-relay"><summary>接力阅读 · ${shelf.relay?'已开启':'仅本机'}</summary>
+ <p>在 iPhone 选择 iCloud 云盘里的「研pi进度」。两端分别导入相同正文，打开时自动接续。只共享正文指纹、位置和时间。</p>
+ ${shelf.relay?readButton('relay-off','停止同步'):readButton('relay-on','开启接力阅读')}</details>
  <nav class="read-line read-tabs">${tabs.map(t=>readButton('tab:'+t,t,shelf.tab===t?'on':'link')).join('')}</nav>
  ${readingSuggestions()}
  ${shelf.errors.map(e=>'<p>'+esc(e.file+' · '+e.error)+'</p>').join('')}
@@ -241,12 +246,13 @@ function readingPage(){
  <div class="read-line"><button class="primary">保存标注</button>${readButton('cancel','取消')}</div></form>`
  if(shelf.mode==='reader'){
   const page=d.id.startsWith('page:')
-  html=`<div class="read-line">${back}
+  const portable=/^(page|file):/.test(d.id)&&d.body.trim()&&d.body.length<=500000
+  html=`<div class="read-line">${d.body.trim()?'':back}
   ${page?readButton('starred',d.starred?'取消星标':'星标')+readButton('is_read',d.is_read?'标为未读':'标为已读')+readButton('archived',d.archived?'移出归档':'归档')+readButton('edit','编辑'):''}</div>
   <h2>${esc(d.title)}</h2><p class="read-meta">${esc([d.folder,d.author,d.platform,d.tags,ref?.loc].filter(Boolean).join(' · '))}
   ${d.url?`<a href="${esc(d.url)}" rel="noopener noreferrer" target="_blank">原网页 ↗</a>`:''}</p>
   ${ref&&!readingHit(d,ref)?snapshot:''}
-  ${d.body.trim()?`<div class="read-line read-actions"><label>${readingPick(d)} 加入提问</label>${readButton('ask','只问本篇','on') + '<button type="button" data-read="explain" hidden>讲这段</button>'}${page?readButton('note','写标注'):''}</div>
+  ${d.body.trim()?`<div class="read-line read-actions">${back}${portable?readButton('export-page','导出正文','link'):''}<label>${readingPick(d)} 加入提问</label>${readButton('ask','只问本篇','on') + '<button type="button" data-read="explain" hidden>讲这段</button>'}${page?readButton('note','写标注'):''}</div>
   <article id="readBody">${markedReading(d,ref)}</article>`:'<p>仅保存了链接，编辑补充正文后即可提问。</p>'}
   ${d.images?.length?'<details><summary>原文配图链接 · '+d.images.length+'</summary>'+d.images.map((url,i)=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">图片 '+(i+1)+' ↗</a> ').join('')+'</details>':''}
   ${page&&d.notes?'<h3>我的标注</h3><div class="read-notes">'+esc(d.notes)+'</div>':''}`
@@ -312,6 +318,13 @@ document.addEventListener('change',async e=>{
  if(el.id!=='readFile'||!el.files.length)return
  const file=el.files[0]
  el.value=''
+ if(/\.md$/i.test(file.name)){
+  const header=(await file.slice(0,8192).text()).replace(/\r\n/g,'\n').split('\n---\n',1)[0]
+  if(header.startsWith('---\n')&&/^type:\s*["']?shiye["']?\s*$/m.test(header)){
+   if(file.size>5000000)throw Error('拾页文件超过 5 MB')
+   return savedReading(await readingApi('import-page',{text:await file.text()}))
+  }
+ }
  if(/\.json$/i.test(file.name)){
   if(file.size>5000000)throw Error('剪藏 JSON 超过 5 MB')
   let card
@@ -338,6 +351,23 @@ document.addEventListener('click',async e=>{
  const el=e.target.closest('[data-read]')
  if(!el)return
  const a=el.dataset.read,d=shelf.doc
+ if(a==='relay-on'||a==='relay-off'){
+  await flushPosition()
+  const status=await api('reading-progress',{op:'configure',enabled:a==='relay-on'})
+  shelf.relay=status.enabled
+  refreshReader()
+  return toast(status.enabled?'已开启接力阅读，手机端请选择同一进度文件夹':'已停止接力阅读，原有进度文件已保留')
+ }
+ if(a==='export-page'){
+  const text=['---','type: "shiye"','id: "'+crypto.randomUUID()+'"','title: '+JSON.stringify(d.title),
+   'platform: "研pi"','---',d.body,'','<!-- shiye:annotations -->','## 我的标注',''].join('\n')
+  const link=document.createElement('a')
+  link.download='拾页-'+d.title.replace(/[\\/:*?"<>|]/g,'_').slice(0,60)+'.md'
+  link.href=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}))
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),10000)
+  return
+ }
  if(a==='chat'){showReadingChat();return $('#hInput').focus()}
  if(a==='return')return setFullscreenPane('')
  if(a.startsWith('focus:')){
@@ -405,3 +435,76 @@ document.addEventListener('click',async e=>{
   quizTab=6;return render(2)
  }
 })
+
+// Use UTF-16 text offsets so wrapping, font size and highlighted DOM nodes do not affect handoff.
+let progressTimer,pendingPosition,restoredScroll
+function flushPosition(){
+ clearTimeout(progressTimer)
+ const pending=pendingPosition
+ pendingPosition=null
+ if(!pending)return
+ return api('reading-progress',pending).then(r=>{if(r.warning)toast(r.warning)}).catch(e=>toast(e.message))
+}
+async function resumePosition(doc){
+ if(!/^(page|file):/.test(doc.id)||!doc.body.trim())return
+ const page=$('#page'),initial=page.scrollTop
+ restoredScroll={doc,top:initial}
+ await flushPosition()
+ const progress=await api('reading-progress',{op:'load',id:doc.id,version:doc.version})
+ const article=$('#readBody')
+ if(view!==14||shelf.doc!==doc||!article||page.scrollTop!==initial)return
+ if(progress.warning)toast(progress.warning)
+ if(!progress.time||!progress.offset)return
+ let remaining=progress.offset
+ const walker=document.createTreeWalker(article,NodeFilter.SHOW_TEXT)
+ while(walker.nextNode()){
+  const node=walker.currentNode
+  if(remaining>=node.length){remaining-=node.length;continue}
+  const range=document.createRange()
+  range.setStart(node,remaining)
+  range.setEnd(node,Math.min(node.length,remaining+1))
+  const top=range.getBoundingClientRect().top
+  const toolbar=$('.read-actions')
+  page.scrollTop+=top-page.getBoundingClientRect().top-toolbar.offsetHeight-12
+  page.scrollTop+=range.getBoundingClientRect().top-toolbar.getBoundingClientRect().bottom-10
+  restoredScroll={doc,top:page.scrollTop}
+  break
+ }
+}
+function visiblePosition(page,article){
+ const box=article.getBoundingClientRect()
+ const y=$('.read-actions').getBoundingClientRect().bottom+12
+ if(page.scrollTop===0||box.top>=y)return 0
+ if(y>=box.bottom)return null
+ const x=box.left+2
+ const caret=document.caretPositionFromPoint?.(x,y)
+ const range=caret?null:document.caretRangeFromPoint?.(x,y)
+ const node=caret?.offsetNode??range?.startContainer
+ if(!node||!article.contains(node))return null
+ const walker=document.createTreeWalker(article,NodeFilter.SHOW_TEXT)
+ let count=0
+ while(walker.nextNode()){
+  if(walker.currentNode===node)return count+(caret?.offset??range.startOffset)
+  count+=walker.currentNode.length
+ }
+ return null
+}
+document.addEventListener('scroll',event=>{
+ const doc=shelf.doc,page=event.target
+ if(page.id!=='page'||view!==14||shelf.mode!=='reader'||!/^(page|file):/.test(doc?.id))return
+ if(restoredScroll?.doc===doc&&restoredScroll.top===page.scrollTop)return
+ restoredScroll=null
+ const article=$('#readBody')
+ if(!article)return
+ let offset=visiblePosition(page,article)
+ if(offset==null||offset>=doc.body.length)return
+ // A caret in the gap between paragraphs belongs with the following line.
+ const next=doc.body.slice(offset,offset+80).search(/\S/)
+ if(offset>0&&next>0)offset+=next
+ if(pendingPosition&&(pendingPosition.id!==doc.id||pendingPosition.version!==doc.version))flushPosition()
+ pendingPosition={op:'save',id:doc.id,version:doc.version,offset,time:Date.now()}
+ clearTimeout(progressTimer)
+ progressTimer=setTimeout(flushPosition,500)
+},true)
+window.addEventListener('pagehide',flushPosition)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushPosition()})
