@@ -578,3 +578,9 @@ server.listen(Number(process.env.PORT??0),'127.0.0.1',()=>{
  console.log(url)
  if(!process.env.NO_OPEN)spawn(process.platform==='darwin'?'open':process.platform==='win32'?'explorer':'xdg-open',[url]).on('error',()=>{})
 })
+
+// A desktop window owns its child service. Close it when the launcher exits.
+if(process.env.YANPI_LAUNCHER==='1'){
+ process.stdin.on('end',()=>{server.close(()=>process.exit(0));setTimeout(()=>process.exit(0),2500).unref()})
+ process.stdin.resume()
+}
