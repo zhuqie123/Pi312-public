@@ -21,6 +21,20 @@ find "$resources/core/node_modules" -name '*.node' -exec codesign --force --sign
 codesign --force --sign - "$mac/node"
 codesign --force --sign - "$app"
 codesign --verify --strict --deep "$app"
+# Native Intel runners can stall while attaching a temporary disk image.
+# Build a component installer without mounting disks on these hosts.
+if [[ "$arch" == x86_64 && "$(sysctl -in sysctl.proc_translated || true)" != 1 ]]; then
+  pkg=out/YanPi-macOS-x86_64.pkg
+  pkgbuild --component "$app" --install-location /Applications \
+    --identifier app.pi312.study --version 0.8.1 "$pkg"
+  expanded="$RUNNER_TEMP/expanded"
+  pkgutil --expand-full "$pkg" "$expanded"
+  installed="$expanded/Payload/YanPi.app/Contents"
+  lipo "$installed/MacOS/Pi312" -verify_arch x86_64
+  lipo "$installed/MacOS/node" -verify_arch x86_64
+  node packaging/check.mjs "$installed/MacOS/node" "$installed/Resources/core"
+  exit
+fi
 ln -s /Applications "$base/Applications"
 dmg="out/YanPi-macOS-$arch.dmg"
 hdiutil create -volname "YanPi" -srcfolder "$base" -format UDZO -fs HFS+ "$dmg"
