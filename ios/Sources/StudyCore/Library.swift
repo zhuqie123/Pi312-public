@@ -56,6 +56,8 @@ struct Article: Codable, Identifiable {
     var source: String = "摘录"
     var updated = Date()
     var bookmark: Passage?
+    var readingOffset: Int?
+    var pdfPageStarts: [Int]?
     var turns: [Exchange] = []
     var cards: [ReviewCard] = []
 

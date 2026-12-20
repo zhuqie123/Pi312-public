@@ -21,6 +21,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Start an iPhone simulator
+        run: |
+          phone=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          runtimes = sorted(devices, key=lambda r: ".iOS-18-" not in r)
+          print(next(d["udid"] for runtime in runtimes if ".iOS-" in runtime
+                     for d in devices[runtime] if d["name"].startswith("iPhone")))')
+          echo "phone=$phone" >> "$GITHUB_ENV"
+          xcrun simctl boot "$phone"
       - name: Test study logic
         run: swift test
       - name: Build for iPhone Simulator
@@ -31,17 +41,13 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/YanPi" CODE_SIGN_IDENTITY=- build
       - name: Launch the sample library
         run: |
-          phone=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          devices = json.load(sys.stdin)["devices"]
-          print(next(d["udid"] for runtime in reversed(devices) if ".iOS-" in runtime
-                     for d in devices[runtime] if d["name"].startswith("iPhone")))')
           xcrun simctl bootstatus "$phone" -b
           app="$RUNNER_TEMP/YanPi/Build/Products/Debug-iphonesimulator/YanPi.app"
           xcrun simctl install "$phone" "$app"
-          xcrun simctl launch "$phone" com.zhuqie123.yanpi
-          sleep 5
-          xcrun simctl spawn "$phone" launchctl list | grep 'application.com.zhuqie123.yanpi'
+          launch=$(xcrun simctl launch "$phone" com.zhuqie123.yanpi)
+          echo "$launch"
+          sleep 8
+          ps -p "$(echo "$launch" | awk '{ print $NF }')" -o comm= | grep 'YanPi'
           xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/Library.png"
       - name: Keep the sample screenshot
         uses: actions/upload-artifact@v4

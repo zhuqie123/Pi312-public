@@ -102,6 +102,7 @@ final class StudyCoreTests: XCTestCase {
         XCTAssertTrue(try store.load().articles.isEmpty)
         var item = Article(title: "记忆", body: body)
         item.bookmark = span
+        item.readingOffset = 7
         item.turns = [try TutorPrompt(article: item, selection: span, question: "举例").exchange("例[1]")]
         item.cards = [ReviewCard(prompt: "名称", passage: span)]
         try store.save(item)
@@ -111,6 +112,7 @@ final class StudyCoreTests: XCTestCase {
         XCTAssertEqual(result.unreadable, 1)
         let restored = try XCTUnwrap(result.articles.first)
         XCTAssertEqual(restored.bookmark, span)
+        XCTAssertEqual(restored.readingOffset, 7)
         XCTAssertEqual(restored.turns.first?.citations, [0])
         XCTAssertEqual(restored.cards.first?.passage, span)
         try store.delete(item.id)

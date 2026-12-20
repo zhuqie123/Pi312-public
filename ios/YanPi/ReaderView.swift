@@ -14,16 +14,23 @@ struct ReaderView: View {
     @State private var destination: Destination?
     @State private var jump: Passage?
     @State private var exporting = false
+    @State private var readingOffset: Int?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         if let item = shelf.find(id) {
-            ReadingText(text: item.body, selection: $selection, jump: $jump)
+            ReadingText(text: item.body, selection: $selection, jump: $jump,
+                        initialOffset: item.readingOffset, position: $readingOffset,
+                        show: { destination = $0 })
                 .background(Color.paper)
                 .navigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             Button("导出拾页正文", systemImage: "square.and.arrow.up") { exporting = true }
+                            if let bookmark = item.bookmark {
+                                Button("回到上次摘录", systemImage: "bookmark") { jump = bookmark }
+                            }
                             if let last = item.turns.last {
                                 Button("接着上次提问", systemImage: "bubble.left.and.bubble.right") {
                                     destination = Destination(passage: last.selection)
@@ -65,11 +72,13 @@ struct ReaderView: View {
                     .padding(.horizontal, 20).padding(.vertical, 12).background(.regularMaterial)
                 }
                 .onAppear {
-                    if jump == nil { jump = item.bookmark }
+                    if jump == nil && item.readingOffset == nil { jump = item.bookmark }
                     if shelf.items.first?.id != id {
                         do { try shelf.update(id) { _ in } } catch { shelf.warning = error.localizedDescription }
                     }
                 }
+                .onDisappear { savePosition() }
+                .onChange(of: scenePhase) { _, phase in if phase != .active { savePosition() } }
                 .sheet(item: $destination) { request in
                     if request.makingCard, let span = request.passage {
                         MakeCard(item: item, span: span)
@@ -86,12 +95,21 @@ struct ReaderView: View {
                 }
         }
     }
+
+    private func savePosition() {
+        guard let readingOffset, let current = shelf.find(id), current.readingOffset != readingOffset else { return }
+        do { try shelf.update(id) { $0.readingOffset = readingOffset } }
+        catch { shelf.warning = error.localizedDescription }
+    }
 }
 
 private struct ReadingText: UIViewRepresentable {
     let text: String
     @Binding var selection: Passage?
     @Binding var jump: Passage?
+    let initialOffset: Int?
+    @Binding var position: Int?
+    let show: (Destination) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -110,6 +128,14 @@ private struct ReadingText: UIViewRepresentable {
             .paragraphStyle: style, .foregroundColor: UIColor.label
         ])
         view.delegate = context.coordinator
+        if let offset = initialOffset, offset > 0, offset <= text.utf16.count {
+            DispatchQueue.main.async {
+                guard jump == nil, let start = view.position(from: view.beginningOfDocument, offset: offset) else { return }
+                view.layoutIfNeeded()
+                let y = view.caretRect(for: start).minY - view.textContainerInset.top
+                view.contentOffset.y = min(max(0, y), max(0, view.contentSize.height - view.bounds.height))
+            }
+        }
         return view
     }
 
@@ -120,7 +146,8 @@ private struct ReadingText: UIViewRepresentable {
                 guard jump == target else { return }
                 jump = nil
                 view.selectedRange = target.range
-                view.scrollRangeToVisible(target.range)
+                view.scrollRangeToVisible(NSRange(location: target.start, length: 1))
+                position = target.start
                 selection = target
             }
         } else if selection == nil && view.selectedRange.length > 0 {
@@ -131,6 +158,33 @@ private struct ReadingText: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: ReadingText
         init(_ parent: ReadingText) { self.parent = parent }
+        func textView(_ textView: UITextView, editMenuForTextIn range: NSRange,
+                      suggestedActions: [UIMenuElement]) -> UIMenu? {
+            let span = Passage(range)
+            guard let quote = span.text(in: parent.text), !quote.trimmed.isEmpty else { return nil }
+            let ask = UIAction(title: "问研pi", image: UIImage(systemName: "text.bubble")) { [weak self] _ in
+                self?.parent.show(Destination(passage: span))
+            }
+            let card = UIAction(title: "制卡", image: UIImage(systemName: "rectangle.stack.badge.plus")) { [weak self] _ in
+                self?.parent.show(Destination(passage: span, makingCard: true))
+            }
+            return UIMenu(children: [ask, card] + suggestedActions)
+        }
+
+        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { remember(scrollView) }
+        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            if !decelerate { remember(scrollView) }
+        }
+        func scrollViewDidScrollToTop(_ scrollView: UIScrollView) { parent.position = 0 }
+
+        private func remember(_ scrollView: UIScrollView) {
+            guard let view = scrollView as? UITextView else { return }
+            let point = CGPoint(x: view.textContainerInset.left, y: view.contentOffset.y + view.textContainerInset.top)
+            if let index = view.closestPosition(to: point) {
+                parent.position = view.offset(from: view.beginningOfDocument, to: index)
+            }
+        }
+
         func textViewDidChangeSelection(_ textView: UITextView) {
             let range = textView.selectedRange
             let picked = range.length > 0 ? Passage(range) : nil
@@ -206,7 +260,8 @@ struct StudyChat: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack {
                                     ForEach(turn.citations, id: \.self) { i in
-                                        Button("[\(i + 1)] 看原文") { reveal(turn.evidence[i]) }
+                                        let label = item.pages(for: turn.evidence[i]) ?? "看原文"
+                                        Button("[\(i + 1)] \(label)") { reveal(turn.evidence[i]) }
                                             .buttonStyle(.bordered)
                                     }
                                 }

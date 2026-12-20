@@ -2,7 +2,7 @@
 
 基于 Pi 的非官方 312 学习工具。不附历年真题、机构资料、个人学习记录或安装包。原创练习仅用于演示；可自行导入有权使用的资料。
 
-[学习架构与边界](ARCHITECTURE.md) · [启动说明](desktop/START.txt) · [单选命题规范](agent-kit/skills/item-writer/SKILL.md)
+[学习架构与边界](ARCHITECTURE.md) · [桌面端启动说明](desktop/START.txt) · [iPhone 版](ios/README.md) · [单选命题规范](agent-kit/skills/item-writer/SKILL.md)
 
 ## 使用
 

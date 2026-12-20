@@ -39,7 +39,9 @@ struct TutorPrompt {
         guard !chosen.isEmpty else { throw StudyError("没有可提问的正文。") }
         evidence = chosen
         let snippets = chosen.enumerated().map { i, range in
-            ["编号": String(i + 1), "原文": range.text(in: article.body) ?? ""]
+            var snippet = ["编号": String(i + 1), "原文": range.text(in: article.body) ?? ""]
+            snippet["页码"] = article.pages(for: range)
+            return snippet
         }
         let earlier = history.map { turn in
             ["提问": String(turn.question.prefix(140)),

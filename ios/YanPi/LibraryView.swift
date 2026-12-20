@@ -8,6 +8,7 @@ struct LibraryView: View {
     @State private var settings = false
     @State private var editor = false
     @State private var importing = false
+    @State private var loading = false
     @State private var removing: Article?
 
     private var filtered: [Article] {
@@ -50,7 +51,9 @@ struct LibraryView: View {
             .background(Color.paper)
             .scrollContentBackground(.hidden)
             .overlay {
-                if filtered.isEmpty {
+                if loading {
+                    ProgressView("正在读取资料…").padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+                } else if filtered.isEmpty {
                     if search.isEmpty {
                         ContentUnavailableView {
                             Label("还没有资料", systemImage: "text.book.closed")
@@ -69,23 +72,21 @@ struct LibraryView: View {
                     Menu {
                         Button("新建摘录", systemImage: "square.and.pencil") { editor = true }
                         Button("从文件导入", systemImage: "folder") { importing = true }
-                    } label: { Image(systemName: "plus.circle.fill").font(.title2).accessibilityLabel("添加资料") }
+                    } label: { Image(systemName: "plus.circle.fill").font(.title2).accessibilityLabel("添加资料") }.disabled(loading)
                 }
             }
             .sheet(isPresented: $settings) { SettingsView() }
             .sheet(isPresented: $editor) { NewExcerpt { id in path.append(id) } }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText, .json, .markdownFile]) { result in
-                do {
-                    let url = try result.get()
-                    let access = url.startAccessingSecurityScopedResource()
-                    defer { if access { url.stopAccessingSecurityScopedResource() } }
-                    let handle = try FileHandle(forReadingFrom: url)
-                    defer { try? handle.close() }
-                    let data = try handle.read(upToCount: ReadingFile.byteLimit + 1) ?? Data()
-                    let item = try ReadingFile.read(data, name: url.deletingPathExtension().lastPathComponent, ext: url.pathExtension)
-                    try shelf.save(item)
-                    path.append(item.id)
-                } catch { shelf.warning = error.localizedDescription }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText, .json, .markdownFile, .pdf]) { result in
+                loading = true
+                Task { @MainActor in
+                    defer { loading = false }
+                    do {
+                        let item = try await ReadingFile.load(result.get())
+                        try shelf.save(item)
+                        path.append(item.id)
+                    } catch { shelf.warning = error.localizedDescription }
+                }
             }
             .alert("删除资料？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { item in
                 Button("取消", role: .cancel) {}
