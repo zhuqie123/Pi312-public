@@ -25,6 +25,7 @@ async function check(first){
    return res.json()
   }
   if(first){
+   assert.match((await api('/updates',{op:'status'})).current,/^[0-9]+[.][0-9]+[.][0-9]+$/)
    await api('/reading',{op:'save',title:'安装验证',body:'本机测试'})
    const {active}=await api('/interview',{op:'start',title:'模拟面试'})
    assert.equal(active.total,3)

@@ -1,3 +1,4 @@
+import {createUpdates} from './updates.mjs'
 import {createReadingProgress} from './reading-progress.mjs'
 import {createReadingRoom,readingPriorities} from './shiye.mjs'
 import {teachingEvidence} from './teaching.mjs'
@@ -217,6 +218,7 @@ function exportVault(){
 db.exec(`CREATE TABLE IF NOT EXISTS conversations(id INTEGER PRIMARY KEY,thread TEXT,day TEXT,question TEXT,answer TEXT,source TEXT);
  CREATE INDEX IF NOT EXISTS by_thread ON conversations(thread,id)`)
 const threadRows=thread=>all('select * from conversations where thread=? order by id desc limit 30',thread).reverse()
+const updates=createUpdates({dir})
 const configFile=join(dir,'provider-config.json')
 const PRESETS=new Set(['deepseek-flash','deepseek-v4-pro','deepseek-chat','custom'])
 const maskKey=k=>{
@@ -317,6 +319,7 @@ const api=async(req,buf)=>{
   Object.assign(p,modelSettings(p))
  }
  switch(req.url){
+ case '/updates':return updates(p)
  case '/vault-version':return {kb:vaultSync.revision,admissions:admissions.revision}
  case '/interview':return interview(p)
  case '/reading-progress':return readingProgress(p)

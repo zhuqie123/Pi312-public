@@ -42,16 +42,19 @@ def exercise(playwright, name):
         screenshot("shelf")
         # A private, deterministic gateway stub. No student credential or paid API is used.
         fake_key = "yp_" + "A"*43
-        def check_access(route):
-            if route.request.method=="OPTIONS":
-                route.fulfill(status=204,headers={"Access-Control-Allow-Origin":url.rstrip("/"),
-                    "Access-Control-Allow-Methods":"GET","Access-Control-Allow-Headers":"Authorization"})
-                return
-            assert route.request.headers.get("authorization") == "Bearer " + fake_key
-            route.fulfill(json={"remaining":32100},headers={"Access-Control-Allow-Origin":url.rstrip("/")})
-        page.route("https://study.example.org/v1/usage",check_access)
+        # Exercise the UI independent of WebKit's preflight interception.
+        # Real Origin/preflight/authorization checks run in gateway.test.mjs.
+        page.evaluate("""key=>{
+          const normal=window.fetch.bind(window)
+          window.fetch=async (path,opts)=>{
+            if(String(path)!=="https://study.example.org/v1/usage")return normal(path,opts)
+            if(opts.headers.Authorization!=="Bearer "+key||opts.redirect!=="error")throw Error("bad access code")
+            return new Response(JSON.stringify({remaining:32100}),{status:200})
+          }
+        }""",fake_key)
         page.on("dialog", lambda d: d.accept())
         click("prefs")
+        expect(page.locator("button[data-go=version]")).to_be_visible()
         page.get_by_text("使用研pi接入码",exact=True).click()
         page.fill("#invite","YP1 https://study.example.org "+fake_key)
         click("activate")

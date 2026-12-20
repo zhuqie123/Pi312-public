@@ -15,7 +15,7 @@ awk '{printf "%s\r\n",$0}' desktop/Pi312.cmd > "$W/Pi312.cmd"
 for dst in "$M/Resources/core" "$W/core"; do
  mkdir -p "$dst/ios/Sources/StudyCore"
  cp ios/Sources/StudyCore/InterviewBank.json "$dst/ios/Sources/StudyCore/"
- cp shiye.mjs reading-progress.mjs interview.mjs teaching.mjs admissions.mjs vault-sync.mjs course-briefs.mjs course-registry.mjs kb-compiler.mjs exam-profiles.mjs mistakes.mjs agent.mjs item-check.mjs calendar.mjs course.mjs drills.mjs harness*.mjs learning.mjs lesson.mjs network.mjs outline.json package.json qbank.mjs scheduler.mjs server.mjs study.mjs "$dst/"
+ cp shiye.mjs reading-progress.mjs interview.mjs teaching.mjs admissions.mjs vault-sync.mjs course-briefs.mjs course-registry.mjs kb-compiler.mjs exam-profiles.mjs mistakes.mjs agent.mjs item-check.mjs calendar.mjs course.mjs drills.mjs harness*.mjs learning.mjs lesson.mjs network.mjs outline.json package.json qbank.mjs scheduler.mjs updates.mjs server.mjs study.mjs "$dst/"
  cp -R web agent-kit shiye-clipper "$dst/"
 done
 cp -R node_modules "$M/Resources/core/"
@@ -26,5 +26,5 @@ cp desktop/START.txt "$W/"
 codesign --force --sign - "$M/MacOS/node"
 codesign --force --sign - "$M/.."
 codesign --verify --strict "$M/.."
-(cd "$STAGE/Mac" && COPYFILE_DISABLE=1 zip -q -X -y -r -3 "$STAGE/Pi312-v0.8.2-Mac-arm64.zip" Pi312.app START.txt Pi312.command)
-(cd "$STAGE/Windows" && COPYFILE_DISABLE=1 zip -q -X -r -3 "$STAGE/Pi312-v0.8.2-Windows-x64.zip" Pi312)
+(cd "$STAGE/Mac" && COPYFILE_DISABLE=1 zip -q -X -y -r -3 "$STAGE/Pi312-v0.9.0-Mac-arm64.zip" Pi312.app START.txt Pi312.command)
+(cd "$STAGE/Windows" && COPYFILE_DISABLE=1 zip -q -X -r -3 "$STAGE/Pi312-v0.9.0-Windows-x64.zip" Pi312)

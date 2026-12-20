@@ -88,6 +88,8 @@ function settings(){
  <label for="model">模型名</label><input id="model" value="${clean(tutor.managed?"":tutor.model)}">
  <label for="key">API 密钥</label><input type="password" id="key" autocomplete="off">
  <div class="row">${btn('forget','断开','soft grow')}${btn('connect','本次使用','primary grow')}</div></details>
+ <div class="row"><small>研pi ${yanPiVersion}</small>${btn('version','检查更新','soft')}</div>
+ ${native?"":'<p><a class="link" href="./download/index.html">其他设备安装研pi ↗</a></p>'}
  <small id="offline">${native?'Android · 内置离线版':'正在检查离线资源…'}</small>`)
  if(!native) cachesReady()
  if(tutor.managed){
@@ -150,6 +152,8 @@ async function act(action,id,b){
  switch(action){
   case 'close':dialog.close();break
   case 'prefs':settings();break
+  case 'upgrade':activateVersion();break
+  case 'version':await checkVersion(b);break
   case 'install':
    if(installPrompt){await installPrompt.prompt();installPrompt=null;break}
    modal('安装研pi',/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Mac/.test(navigator.userAgent)?
@@ -255,6 +259,6 @@ if(!native){
  $('#install').hidden=navigator.standalone||matchMedia('(display-mode: standalone)').matches
  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e})
  window.addEventListener('appinstalled',()=>{$('#install').hidden=true})
- if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('未能缓存离线资源，请联网后重试。'))
+ registerOffline().catch(()=>toast('未能缓存离线资源，请联网后重试。'))
 }
 try{init()}catch{storageError()}

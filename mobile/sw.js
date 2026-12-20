@@ -20,3 +20,6 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || !assets.has(path)) return
   e.respondWith(caches.open(name).then(async cache => await cache.match(path) || fetch(e.request)))
 })
+self.addEventListener('message', event => {
+  if (event.data==='activate-yanpi') event.waitUntil(self.skipWaiting())
+})

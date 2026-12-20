@@ -175,6 +175,7 @@ struct SettingsView: View {
                         do { try KeyStore.clear(); dismiss() } catch { self.error = error.localizedDescription }
                     }
                 }
+                StoreUpdates()
                 if let error { Text(error).foregroundStyle(.red) }
             }
             .textInputAutocapitalization(.never)

@@ -202,6 +202,7 @@ function showSettings(tab='model'){
  $('#prefPanel').hidden=key==='model'
  $('#prefBody').scrollTop=0
  if(key==='model')return
+ if(key==='updates')return renderUpdates()
  if(key==='exam')return renderExamProfile()
  if(key==='tasks')return renderReminders()
  agentTab=Number(key)
@@ -944,3 +945,53 @@ document.onclick=async e=>{
 
 if($('#fsSideBtn'))$('#fsSideBtn').onclick=()=>setFullscreenPane('side')
 $('#fsChatBtn').onclick=()=>setFullscreenPane('chat')
+
+function updateNotice(state){
+ const button=$('#versionBadge')
+ button.hidden=!state.asset
+ if(state.asset)button.textContent='可更新至 '+state.version
+}
+async function renderUpdates(){
+ const panel=$('#prefPanel')
+ const info=await api('updates',{op:'status'})
+ if(preferences.dataset.tab!=='updates')return
+ panel.innerHTML=`<h3>版本与更新</h3>
+   <p>研pi · 当前版本 ${esc(info.current)}</p>
+   <label><input type="checkbox" id="dailyUpdates" ${info.auto?'checked':''}> 每天首次启动时检查更新</label>
+   <p><small>仅查询 GitHub 正式发布页，不上传学习记录。下载后由你确认安装。</small></p>
+   <div class="row key-ops"><button id="checkUpdate" class="primary">检查更新</button><a id="releasePage" target="_blank" rel="noreferrer">发布记录 ↗</a></div>
+   <p id="updateStatus" role="status"></p><button id="getInstaller" class="primary" hidden></button>`
+ const auto=$('#dailyUpdates'),check=$('#checkUpdate'),get=$('#getInstaller'),status=$('#updateStatus'),link=$('#releasePage')
+ auto.onchange=async()=>{await api('updates',{op:'auto',enabled:auto.checked})}
+ function render(state){
+  updateNotice(state)
+  link.href=state.page
+  get.hidden=!state.asset
+  get.disabled=state.downloading
+  if(state.asset){
+   status.textContent='发现新版本 '+state.version+' · '+(state.asset.size/1048576).toFixed(1)+' MB'
+   get.textContent=state.downloading?'正在下载…':'下载并校验安装包'
+   get.onclick=async()=>{
+    check.disabled=get.disabled=true
+    status.textContent='正在下载，完成后会核对文件大小和 SHA-256。'
+    try{
+     const file=await api('updates',{op:'download',version:state.version})
+     status.textContent='校验通过。请退出研pi后打开安装包。\n'+file.location
+     get.hidden=true
+    }catch(e){status.textContent=e.message}
+    finally{check.disabled=get.disabled=false}
+   }
+  }else if(state.version)status.textContent='已发布 '+state.version+'，暂未提供此系统的安装包。'
+  else if(state.published===false)status.textContent='暂未发布正式版本，当前版本仍可继续使用。'
+  else if(state.published)status.textContent='当前已是最新版本。'
+ }
+ check.onclick=async()=>{
+  check.disabled=true;get.hidden=true;status.textContent='正在检查…'
+  try{render(await api('updates',{op:'check'}))}
+  catch(e){status.textContent=e.message}
+  finally{check.disabled=false}
+ }
+ render(info)
+}
+$('#versionBadge').onclick=()=>showSettings('updates')
+api('updates',{op:'startup'}).then(updateNotice).catch(()=>{})

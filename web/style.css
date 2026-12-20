@@ -1836,3 +1836,9 @@ input,select,textarea,.choice{background:rgba(255,255,255,.62);border:1px solid 
  .oral-hero,.oral-hero:hover{padding:19px 34px 19px 16px}
  .oral-hero svg{right:11px}
 }
+
+#updateStatus{white-space:pre-wrap;overflow-wrap:anywhere}
+#versionBadge[hidden],#getInstaller[hidden]{display:none}
+#versionBadge{border:0;color:var(--accent,#226456);padding:5px 10px;font-size:12px}
+#releasePage{color:inherit;font-size:14px}
+#dailyUpdates{width:auto;accent-color:#286253}

@@ -77,6 +77,17 @@ public final class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Object() {
+            @JavascriptInterface public boolean preview() {
+                return getPackageName().endsWith(".preview");
+            }
+            @JavascriptInterface public void releases() {
+                runOnUiThread(() -> {
+                    try {
+                        Uri url = Uri.parse("https://github.com/zhuqie123/Pi312-public/releases/latest");
+                        startActivity(new Intent(Intent.ACTION_VIEW,url));
+                    } catch (android.content.ActivityNotFoundException e) { toast("请安装浏览器后再打开发布页。"); }
+                });
+            }
             @JavascriptInterface public void save(String json) {
                 runOnUiThread(() -> {
                     if (backup != null) return;
