@@ -6,6 +6,7 @@ struct LibraryView: View {
     @State private var path = [UUID]()
     @State private var search = ""
     @State private var settings = false
+    @State private var progressSettings = false
     @State private var editor = false
     @State private var importing = false
     @State private var loading = false
@@ -69,12 +70,16 @@ struct LibraryView: View {
                     Button("模型设置", systemImage: "gearshape") { settings = true }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button("接力阅读", systemImage: "icloud") { progressSettings = true }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("新建摘录", systemImage: "square.and.pencil") { editor = true }
                         Button("从文件导入", systemImage: "folder") { importing = true }
                     } label: { Image(systemName: "plus.circle.fill").font(.title2).accessibilityLabel("添加资料") }.disabled(loading)
                 }
             }
+            .sheet(isPresented: $progressSettings) { ProgressSettings() }
             .sheet(isPresented: $settings) { SettingsView() }
             .sheet(isPresented: $editor) { NewExcerpt { id in path.append(id) } }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText, .json, .markdownFile, .pdf]) { result in

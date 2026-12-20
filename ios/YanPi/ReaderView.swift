@@ -14,19 +14,34 @@ struct ReaderView: View {
     @State private var destination: Destination?
     @State private var jump: Passage?
     @State private var exporting = false
+    @State private var finding = false
+    @State private var query = ""
+    @State private var matches: [Passage] = []
+    @State private var matchIndex = 0
     @State private var readingOffset: Int?
+    @State private var restoredOffset: Int?
+    @State private var progressNote: String?
+    @AppStorage("progressFolder") private var folder = Data()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         if let item = shelf.find(id) {
             ReadingText(text: item.body, selection: $selection, jump: $jump,
-                        initialOffset: item.readingOffset, position: $readingOffset,
+                        initialOffset: item.readingOffset, position: $readingOffset, restore: $restoredOffset,
                         show: { destination = $0 })
                 .background(Color.paper)
                 .navigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
+                        Button("文内查找", systemImage: "magnifyingglass") { finding.toggle() }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
                         Menu {
+                            if !folder.isEmpty {
+                                Button("检查阅读进度", systemImage: "arrow.triangle.2.circlepath") {
+                                    Task { await syncProgress(item, manual: true) }
+                                }
+                            }
                             Button("导出拾页正文", systemImage: "square.and.arrow.up") { exporting = true }
                             if let bookmark = item.bookmark {
                                 Button("回到上次摘录", systemImage: "bookmark") { jump = bookmark }
@@ -39,8 +54,18 @@ struct ReaderView: View {
                         } label: { Image(systemName: "ellipsis.circle").accessibilityLabel("更多") }
                     }
                 }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if finding { searchBar(item) }
+                }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     VStack(spacing: 10) {
+                        if let progressNote {
+                            HStack {
+                                Text(progressNote).font(.caption).foregroundStyle(.secondary)
+                                Spacer()
+                                Button("关闭", systemImage: "xmark") { self.progressNote = nil }.labelStyle(.iconOnly)
+                            }
+                        }
                         if let selection {
                             HStack {
                                 Text("已选 \(selection.length) 字").font(.caption).foregroundStyle(.secondary)
@@ -72,11 +97,13 @@ struct ReaderView: View {
                     .padding(.horizontal, 20).padding(.vertical, 12).background(.regularMaterial)
                 }
                 .onAppear {
-                    if jump == nil && item.readingOffset == nil { jump = item.bookmark }
+                    if jump == nil && item.readingOffset == nil && folder.isEmpty { jump = item.bookmark }
                     if shelf.items.first?.id != id {
                         do { try shelf.update(id) { _ in } } catch { shelf.warning = error.localizedDescription }
                     }
                 }
+                .task(id: folder) { await syncProgress(item) }
+                .onChange(of: readingOffset) { _, _ in savePosition() }
                 .onDisappear { savePosition() }
                 .onChange(of: scenePhase) { _, phase in if phase != .active { savePosition() } }
                 .sheet(item: $destination) { request in
@@ -96,10 +123,75 @@ struct ReaderView: View {
         }
     }
 
+    private func searchBar(_ item: Article) -> some View {
+        HStack(spacing: 12) {
+            TextField("查找正文", text: $query).textFieldStyle(.roundedBorder)
+                .submitLabel(.search)
+                .onSubmit { if !matches.isEmpty { jump = matches[matchIndex] } }
+            if !query.trimmed.isEmpty {
+                Text(matches.isEmpty ? "无结果" : "\(matchIndex + 1)/\(matches.count)" + (matches.count == 300 ? "+" : ""))
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            Group {
+                Button("上一个", systemImage: "chevron.up") { moveMatch(-1) }
+                Button("下一个", systemImage: "chevron.down") { moveMatch(1) }
+            }.labelStyle(.iconOnly).disabled(matches.isEmpty)
+            Button("完成") { finding = false }
+        }
+        .padding(.horizontal).padding(.vertical, 8).background(.regularMaterial)
+        .task(id: query) {
+            matches = []
+            matchIndex = 0
+            guard !query.trimmed.isEmpty else { return }
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            let term = query
+            let found = await Task.detached(priority: .userInitiated) { item.matches(term) }.value
+            guard !Task.isCancelled && term == query else { return }
+            matches = found
+            if let first = found.first { jump = first }
+        }
+    }
+
+    private func moveMatch(_ step: Int) {
+        guard !matches.isEmpty else { return }
+        matchIndex = (matchIndex + step + matches.count) % matches.count
+        jump = matches[matchIndex]
+    }
+
+    private func syncProgress(_ item: Article, manual: Bool = false, upload: Bool = false) async {
+        let access = folder
+        guard !access.isEmpty else { return }
+        do {
+            let remote = try await ProgressFolder.shared.exchange(item, bookmark: access)
+            guard !Task.isCancelled, access == folder, let current = shelf.find(id),
+                  current.positionTime == item.positionTime else { return }
+            if let remote, !upload, manual || (selection == nil && readingOffset == nil) {
+                try shelf.update(id) {
+                    $0.readingOffset = remote.offset
+                    $0.positionTime = remote.time
+                }
+                selection = nil
+                restoredOffset = remote.offset
+                progressNote = "已接续上次阅读位置"
+            } else if manual { progressNote = "已检查，当前是最新进度" }
+        } catch {
+            if !Task.isCancelled && access == folder { progressNote = "进度同步暂不可用，已保留本机位置" }
+        }
+    }
+
     private func savePosition() {
         guard let readingOffset, let current = shelf.find(id), current.readingOffset != readingOffset else { return }
-        do { try shelf.update(id) { $0.readingOffset = readingOffset } }
-        catch { shelf.warning = error.localizedDescription }
+        do {
+            try shelf.update(id) {
+                $0.readingOffset = readingOffset
+                $0.positionTime = ReadingProgress.now
+            }
+            progressNote = nil
+            if !folder.isEmpty, let saved = shelf.find(id) {
+                Task { await syncProgress(saved, upload: true) }
+            }
+        } catch { shelf.warning = error.localizedDescription }
     }
 }
 
@@ -109,6 +201,7 @@ private struct ReadingText: UIViewRepresentable {
     @Binding var jump: Passage?
     let initialOffset: Int?
     @Binding var position: Int?
+    @Binding var restore: Int?
     let show: (Destination) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -141,7 +234,17 @@ private struct ReadingText: UIViewRepresentable {
 
     func updateUIView(_ view: UITextView, context: Context) {
         context.coordinator.parent = self
-        if let target = jump, target.text(in: text) != nil {
+        if let offset = restore {
+            DispatchQueue.main.async {
+                guard restore == offset, let start = view.position(from: view.beginningOfDocument, offset: offset) else { return }
+                restore = nil
+                view.selectedRange = NSRange(location: offset, length: 0)
+                view.layoutIfNeeded()
+                let y = view.caretRect(for: start).minY - view.textContainerInset.top
+                view.contentOffset.y = min(max(0, y), max(0, view.contentSize.height - view.bounds.height))
+                position = offset
+            }
+        } else if let target = jump, target.text(in: text) != nil {
             DispatchQueue.main.async {
                 guard jump == target else { return }
                 jump = nil
@@ -193,6 +296,12 @@ private struct ReadingText: UIViewRepresentable {
     }
 }
 
+private struct CardSource: Identifiable {
+    let id = UUID()
+    let passage: Passage
+    let question: String
+}
+
 struct StudyChat: View {
     @EnvironmentObject var shelf: Shelf
     @Environment(\.dismiss) private var dismiss
@@ -204,6 +313,9 @@ struct StudyChat: View {
     @State private var settings = false
     @State private var sending: Task<Void, Never>?
     @State private var pending = ""
+    @State private var cardSource: CardSource?
+    @State private var loadedDraft = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -233,7 +345,16 @@ struct StudyChat: View {
                     }
                 }
                 .sheet(isPresented: $settings) { SettingsView() }
-                .onDisappear { sending?.cancel() }
+                .sheet(item: $cardSource) { source in
+                    MakeCard(item: item, span: source.passage, question: source.question)
+                }
+                .onAppear {
+                    guard !loadedDraft else { return }
+                    loadedDraft = true
+                    draft = item.draft(for: scope)
+                }
+                .onChange(of: scenePhase) { _, phase in if phase != .active { keepDraft() } }
+                .onDisappear { keepDraft(); sending?.cancel() }
             }
         }
     }
@@ -257,14 +378,8 @@ struct StudyChat: View {
                             .frame(maxWidth: .infinity, alignment: .trailing)
                         Text(turn.reply).lineSpacing(5).textSelection(.enabled)
                         if !turn.citations.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack {
-                                    ForEach(turn.citations, id: \.self) { i in
-                                        let label = item.pages(for: turn.evidence[i]) ?? "看原文"
-                                        Button("[\(i + 1)] \(label)") { reveal(turn.evidence[i]) }
-                                            .buttonStyle(.bordered)
-                                    }
-                                }
+                            ForEach(turn.citations, id: \.self) { i in
+                                sourceRow(turn, index: i, item: item)
                             }
                         }
                     }
@@ -283,10 +398,35 @@ struct StudyChat: View {
         }
     }
 
+    private func sourceRow(_ turn: Exchange, index: Int, item: Article) -> some View {
+        let span = turn.evidence[index]
+        let label = item.pages(for: span) ?? "看原文"
+        return HStack(spacing: 10) {
+            Button { reveal(span) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("[\(index + 1)] \(label) ↗").font(.caption.bold())
+                    Text(span.text(in: item.body) ?? "").lineLimit(2).font(.footnote)
+                        .foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button("制卡") { cardSource = CardSource(passage: span, question: turn.question) }
+                .buttonStyle(.bordered)
+        }
+        .padding(12).background(Color.pine.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func keepDraft() {
+        guard loadedDraft, let current = shelf.find(articleID) else { return }
+        let text = sending == nil ? draft : pending
+        guard current.draft(for: scope) != text else { return }
+        do { try shelf.update(articleID) { $0.rememberDraft(text, for: scope) } }
+        catch { problem = error.localizedDescription }
+    }
+
     private func composer(_ item: Article) -> some View {
         HStack(alignment: .bottom) {
             TextField("提问或回答研pi", text: $draft, axis: .vertical)
-                .lineLimit(1...5).padding(12)
+                .lineLimit(1...5).padding(12).disabled(sending != nil)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
             if let sending {
                 Button("停止") { sending.cancel() }.frame(minHeight: 44)
@@ -318,10 +458,11 @@ struct StudyChat: View {
                     try Task.checkCancellation()
                     try shelf.update(articleID) {
                         $0.turns.append(answer)
+                        $0.rememberDraft("", for: scope)
                         $0.bookmark = scope ?? answer.citations.first.map { answer.evidence[$0] }
                     }
                 } catch {
-                    if draft.isEmpty { draft = question } else { draft = question + "\n" + draft }
+                    draft = question
                     if !Task.isCancelled { problem = error.localizedDescription }
                 }
             }

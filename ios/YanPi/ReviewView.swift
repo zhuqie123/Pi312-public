@@ -8,6 +8,12 @@ struct MakeCard: View {
     @State private var prompt = ""
     @State private var error: String?
 
+    init(item: Article, span: Passage, question: String = "") {
+        self.item = item
+        self.span = span
+        _prompt = State(initialValue: question)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
