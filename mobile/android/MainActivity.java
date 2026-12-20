@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.webkit.*;
 import android.widget.Toast;
+import android.widget.FrameLayout;
+import android.view.View;
 import java.io.*;
 import java.util.Collections;
 
@@ -23,8 +25,13 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
-        setContentView(web);
-        web.setOnApplyWindowInsetsListener((view,insets) -> {
+        // WebView ignores padding on some Android releases. Inset its container instead.
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(0xfff8f7f2);
+        frame.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        frame.addView(web);
+        setContentView(frame);
+        frame.setOnApplyWindowInsetsListener((view,insets) -> {
             view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                             insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();

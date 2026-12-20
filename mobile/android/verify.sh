@@ -23,6 +23,9 @@ for n in {1..120}; do
   sleep 2
 done
 adb shell input keyevent 82
+adb shell wm size 720x1600
+adb shell wm density 320
+sleep 8
 adb install out/YanPi-Android-preview.apk
 adb shell svc wifi disable
 adb shell svc data disable
@@ -31,6 +34,16 @@ for n in {1..15}; do
   sleep 2
   adb shell uiautomator dump /sdcard/yanpi.xml >/dev/null || continue
   adb exec-out cat /sdcard/yanpi.xml > "$RUNNER_TEMP/device.xml"
+  # If the system launcher was still booting, let it finish. Never dismiss an app failure.
+  if grep -q "Pixel Launcher isn't responding" "$RUNNER_TEMP/device.xml"; then
+    python3 - "$RUNNER_TEMP/device.xml" <<'PYWAIT'
+import re, subprocess, sys, xml.etree.ElementTree as ET
+wait = ET.parse(sys.argv[1]).find(".//node[@resource-id='android:id/aerr_wait']")
+x, y, r, b = map(int,re.findall(r'\d+', wait.attrib["bounds"]))
+subprocess.run(["adb","shell","input","tap",str((x+r)//2),str((y+b)//2)],check=True)
+PYWAIT
+    continue
+  fi
   grep -q '继续阅读' "$RUNNER_TEMP/device.xml" && break
 done
 adb exec-out screencap -p > "$RUNNER_TEMP/Android.png"
