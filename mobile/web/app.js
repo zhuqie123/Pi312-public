@@ -23,7 +23,7 @@ function interview(){
    <div class="stack">${groups.map((g,i)=>btn('group',`<span class="cover">0${i+1}</span><span>${clean(g)}<small>${bank.filter(q=>q.group===g).length} 题</small></span>${icon('next')}`,'tile',i)).join('')}</div>
    <div class="row"><h2>练习记录 <small>${store.history.length}</small></h2></div>
    <div class="stack">${store.history.map(h=>`<details class="box"><summary>${date(h.time)} · ${clean(h.q.group)}</summary><p>${clean(h.q.text)}</p><blockquote>${clean(h.answer||'口头作答')}</blockquote>${feedback(h.q)}<p class="pre">${clean(h.comment)}</p>${btn('retry','再答一次','soft',h.id)}${btn('deleteRecord','删除','danger',h.id)}</details>`).join('')||'<p class="sub">答完第一题后，可以在这里重练。</p>'}</div>`
-   $('#major').oninput=e=>{store.direction=e.target.value;persist()}
+   $('#major').oninput=e=>{store.direction=e.target.value;persist(true)}
    return
  }
  const q=s.questions[s.step]
@@ -36,7 +36,7 @@ function interview(){
  <textarea maxlength="5000" id="draft" placeholder="可以直接口述，也可以在这里写下要点">${clean(s.draft)}</textarea>
  <small>草稿保存在本机，计时结束后可以继续作答。</small>`}</section>
  <div class="row">${s.done?btn('follow','练习追问','soft grow')+btn('next',s.step+1===s.questions.length?'完成':'下一题','primary grow'):btn('finish','答完了，查看要点','primary grow')}</div>`
- if($('#draft'))$('#draft').oninput=e=>{s.draft=e.target.value;persist()}
+ if($('#draft'))$('#draft').oninput=e=>{s.draft=e.target.value;persist(true)}
  tick()
 }
 function feedback(q){
@@ -106,7 +106,7 @@ function restore(data){
  if(!str(data?.direction)||!list(data.docs,d=>[d.title,d.body,d.source].every(str)&&Number.isFinite(d.progress))||
    !list(data.cards,c=>[c.front,c.back,c.quote,c.title].every(str)&&Number.isFinite(c.due)&&Number.isFinite(c.level))||
    !list(data.history,r=>validQ(r.q)&&str(r.answer)&&Number.isFinite(r.time))||
-   (s&&(!Array.isArray(s.questions)||!s.questions.every(validQ)||!Number.isInteger(s.step)||!s.questions[s.step]||!str(s.draft)||!Number.isFinite(s.end))))throw Error('备份格式不正确。')
+   (s&&(!Array.isArray(s.questions)||!s.questions.every(validQ)||!Number.isInteger(s.step)||!s.questions[s.step]||!str(s.draft)||!Number.isFinite(s.end)||(s.done&&!data.history.length))))throw Error('备份格式不正确。')
  if(!confirm('用备份里的 '+data.docs.length+' 篇资料和 '+data.cards.length+' 张卡片替换本机的全部学习记录？'))return
  store=data;reading=null;tab='library';persist();display()
 }

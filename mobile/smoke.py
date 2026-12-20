@@ -9,14 +9,20 @@ import os
 from playwright.sync_api import sync_playwright, expect
 
 root = Path(__file__).resolve().parent
-handler = partial(SimpleHTTPRequestHandler, directory=str(root / "dist"))
-http = ThreadingHTTPServer(("127.0.0.1", 0), handler)
-Thread(target=http.serve_forever, daemon=True).start()
-url = f"http://127.0.0.1:{http.server_port}/"
+class NoStoreHandler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header("Cache-Control","no-store")
+        super().end_headers()
+
+handler = partial(NoStoreHandler, directory=str(root / "dist"))
+
 output = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "yanpi-tests"
 output.mkdir(exist_ok=True)
 
 def exercise(playwright, name):
+    http = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    Thread(target=http.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{http.server_port}/"
     browser = getattr(playwright,name).launch()
     context = browser.new_context(viewport={"width":375,"height":812},is_mobile=True,has_touch=True,
                                   locale="zh-CN",device_scale_factor=2)
@@ -56,8 +62,11 @@ def exercise(playwright, name):
         click("library")
         expect(page.locator("main")).to_contain_text("继续上次")
         page.wait_for_function("!!navigator.serviceWorker.controller")
-        context.set_offline(True)
+        # Stop the real origin. WebKit's synthetic offline flag can abort even a cached navigation.
+        http.shutdown()
+        http.server_close()
         page.goto(url+"index.html")
+        page.goto(url)
         expect(page.locator("h1")).to_have_text("学习资料")
         click("interview")
         expect(page.locator("#draft")).to_have_value("我对学习与记忆感兴趣")
@@ -93,4 +102,3 @@ def exercise(playwright, name):
 with sync_playwright() as playwright:
     for engine in os.environ.get("ENGINES", "webkit chromium").split():
         exercise(playwright,engine)
-http.shutdown()

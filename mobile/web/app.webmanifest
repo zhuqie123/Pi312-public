@@ -4,7 +4,7 @@
   "short_name":"研pi",
   "description":"随手读拾页、复习卡片、练习研究生复试",
   "display":"standalone",
-  "start_url":"./index.html",
+  "start_url":"./",
   "scope":"./",
   "lang":"zh-CN",
   "background_color":"#f8f7f2",

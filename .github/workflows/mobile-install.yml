@@ -35,7 +35,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build
           folder="$RUNNER_TEMP/phone/Build/Products/Release-iphoneos"
           test -e "$folder/YanPi.app/InterviewBank.json"
-          lipo -verify_arch arm64 "$folder/YanPi.app/YanPi"
+          lipo "$folder/YanPi.app/YanPi" -verify_arch arm64
           mkdir Payload
           ditto "$folder/YanPi.app" Payload/YanPi.app
           ditto -c -k --keepParent Payload YanPi-iPhone-unsigned.ipa

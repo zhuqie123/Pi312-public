@@ -12,7 +12,7 @@ const paths={
 const icon = key => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[key]}"/></svg>`
 const clean = s => String(s ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const btn = (action,text,cls='primary',id='') => `<button data-go="${action}" data-id="${clean(id)}" class="${cls}">${text}</button>`
-const uid = () => crypto.randomUUID()
+const uid = () => crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), x=>x.toString(16).padStart(2,'0')).join('')
 const now = () => Date.now()
 const date = ts => new Date(ts).toLocaleDateString('zh-CN',{month:'short',day:'numeric'})
 const navs={library:'拾页',cards:'复习',interview:'复试'}
@@ -45,15 +45,26 @@ function init(){
   query.onerror=storageError
   query.onsuccess=()=>{
    store=query.result||{docs:[sample],cards:[],history:[],direction:'',session:null}
-   display()
+   const pending=database.transaction('study').objectStore('study').get('practice')
+   pending.onerror=storageError
+   pending.onsuccess=()=>{
+    if(pending.result)Object.assign(store,pending.result)
+    display()
+   }
   }
  }
 }
 function storageError(){main.textContent='本机存储不可用。请检查浏览器的存储权限和剩余空间，再重新打开研pi。'}
-function persist(){
+function persist(practiceOnly=false){
  try{
   const tx=database.transaction('study','readwrite')
-  tx.objectStore('study').put(store,'notebook')
+  const table=tx.objectStore('study')
+  const {session,direction,history}=store
+  if(practiceOnly)table.put({session,direction,history},'practice')
+  else{
+   table.put(store,'notebook')
+   table.delete('practice')
+  }
   tx.onabort=()=>{$('#warning').hidden=false}
  }catch{$('#warning').hidden=false}
 }
@@ -92,7 +103,7 @@ function importDoc(title,body,source){
  body=body.split(/<!-- shiye:annotations -->|^##[ \t]+(?:我的笔记与口诀|个人笔记|个人口诀|我的标注|我的个人理解与口诀|我的理解与口诀)[ \t]*$/m)[0].trim()
  if(!body||body.length>500000)throw Error('请提供正文，单篇最多 50 万字。')
  store.docs.unshift({id:uid(),title:String(title||body.slice(0,28)).slice(0,500),body,source,progress:0})
- persist();openDoc(store.docs[0].id)
+ openDoc(store.docs[0].id)
 }
 $('#file').onchange=async event=>{
  const file=event.target.files[0]

@@ -6,7 +6,7 @@ const assets = new Set(files.map(path => new URL(path, root).href))
 self.addEventListener('install', e => e.waitUntil((async () => {
   const cache = await caches.open(name)
   await Promise.all([...assets].map(async path => {
-    const response = await fetch(path, {cache:'reload', redirect:'error'})
+    const response = await fetch(path.endsWith('/index.html') ? root : path, {cache:'reload', redirect:'error'})
     if (!response.ok || (!path.endsWith('.html') && response.headers.get('content-type')?.includes('html'))) throw Error('Unavailable asset')
     await cache.put(path, response)
   }))
