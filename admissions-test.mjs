@@ -2,12 +2,52 @@ import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,writeFileSync,readdirSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {runInNewContext} from 'node:vm'
 import {createAdmissions,getNotice} from './admissions.mjs'
 import {createVaultSync} from './vault-sync.mjs'
 
 const dir=mkdtempSync(join(tmpdir(),'pi-admission-'))
 const date=()=>'2026-12-01'
 const source='https://example.edu.cn/news/'
+
+// Exercise the actual sidebar entry and its background timer without a running server.
+async function testAdmissionsView(snapshot){
+ const requests=[]
+ let poll,html=''
+ const ui={
+  S:{admissions:snapshot},view:-1,TypeError,esc:String,
+  document:{addEventListener(){}},setInterval(fn){poll=fn},
+  render(v){ui.view=v;html=ui.admissionsPage()},
+  api:async route=>{requests.push(route);throw new TypeError('Load failed')}
+ }
+ runInNewContext(readFileSync(new URL('./web/admissions.js',import.meta.url),'utf8'),ui)
+ await ui.openAdmissions()
+ assert.equal(ui.view,13)
+ assert.match(html,/手写记录/)
+ await ui.openAdmissions({id:snapshot.rows.find(r=>r.year==='2026').id})
+ assert.match(html,/2026 年招生信息/)
+ assert.deepEqual(requests,[],'opening and switching years must work from the initial state')
+ await poll()
+ await poll()
+ assert.deepEqual(requests,['vault-version'],'back off when the service is down')
+ assert.match(html,/data-adm="retry"/)
+ assert.match(html,/手写记录/)
+ assert.doesNotMatch(html,/Load failed/)
+ const fresh={...snapshot,revision:snapshot.revision+1,rows:snapshot.rows.map(r=>({...r,notes:'同步后的笔记'}))}
+ ui.api=async(route,p)=>{assert.equal(route,'admissions');assert.equal(p.op,'list');return fresh}
+ await ui.refreshAdmissions(true)
+ assert.doesNotMatch(html,/data-adm="retry"/)
+ assert.match(html,/同步后的笔记/)
+ let resolveList
+ ui.api=()=>new Promise(resolve=>{resolveList=resolve})
+ const delayed=ui.refreshAdmissions(true)
+ await ui.openAdmissions({draft:{school:'新草稿'}})
+ resolveList(snapshot)
+ await delayed
+ assert.equal(ui.S.admissions,fresh)
+ assert.match(html,/新草稿/)
+}
+
 try{
  let calls=0,text='招生公告第一版'
  const store=createAdmissions({dir,date,notice:async url=>{assert.equal(url,source);calls++;return text}})
@@ -24,6 +64,7 @@ try{
  assert.equal(store.list().rows.filter(x=>x.group===get().group).length,2)
  assert.equal(get().code,'040200')
  assert.equal(get().books,input.books)
+ await testAdmissionsView(store.list())
  await store.poll()
  await store.poll()
  assert.equal(calls,1)

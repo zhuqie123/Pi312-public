@@ -173,6 +173,7 @@ initProviderUI()
 function toast(t){clearTimeout(timer);if($('dialog').open){$('#prefStatus').textContent=t;timer=setTimeout(()=>$('#prefStatus').textContent='',4200);return}$('#toast').hidden=false;$('#toast').textContent=t;timer=setTimeout(()=>$('#toast').hidden=true,4200)}
 async function api(route,data={},file){
  const r=await fetch('/'+route,{method:'POST',keepalive:route==='reading-progress'||(route==='interview'&&data.op==='draft'),headers:{'X-Study':$('meta[name=token]').content,filename:file?encodeURIComponent(file.name):''},body:file||JSON.stringify(data)})
+ if(r.status===403)throw Error('当前连接已失效。请先复制未保存的内容，再重新打开研pi。')
  const j=await r.json();if(!r.ok)throw Error(j.error);return j
 }
 window.onunhandledrejection=e=>toast(e.reason?.message||String(e.reason))

@@ -1,4 +1,4 @@
-let admissionId='',admissionDraft=null
+let admissionId='',admissionDraft=null,admissionSyncError=''
 const admissionFields={
  school:'院校 *',department:'学院',program:'专业 *',code:'专业代码',direction:'方向与学习方式',year:'招生年度 *',
  line:'复试线（总分）',minimum:'拟录取初试最低分',single:'单科线与统计口径',
@@ -11,11 +11,25 @@ const admissionLabel=r=>[r.school,r.department,r.code,r.program,r.direction].fil
 const admissionDates=day=>admissionRows().flatMap(r=>[...(r.interview===day?[{r,label:'复试'}]:[]),...(r.deadline===day?[{r,label:'材料截止'}]:[])])
 const admButton=(op,label,cls='secondary',id='')=>`<button type="button" data-adm="${op}" data-id="${esc(id)}" class="${cls}">${esc(label)}</button>`
 
+function admissionError(e){
+ if(e instanceof TypeError||e instanceof SyntaxError)return '暂时连不上研pi，请检查本机服务后重试。'
+ return e.message||'院校档案读取失败，请重试。'
+}
+
 async function openAdmissions(d={}){
- const snapshot=await api('admissions',{op:'list'})
- S.admissions=snapshot
  if(admissionDraft&&(d.id||d.draft))return toast('请先保存或取消院校草稿')
- const row=snapshot.rows.find(r=>r.id===d.id)
+ // /state already supplied the list. Browsing it should work even while disconnected.
+ // Revalidate a suggested edit before merging it with an existing local record.
+ if(d.id&&(d.draft||!admissionRows().some(r=>r.id===d.id))){
+  const from=view,previous=S.admissions
+  try{
+   const fresh=await api('admissions',{op:'list'})
+   if(view!==from||admissionDraft)return
+   if(S.admissions===previous)S.admissions=fresh
+   admissionSyncError=''
+  }catch(e){return toast(admissionError(e))}
+ }
+ const row=admissionRows().find(r=>r.id===d.id)
  if(d.id&&!row)return toast('院校档案已移动或删除')
  if(row)admissionId=row.id
  if(d.draft){
@@ -27,6 +41,7 @@ async function openAdmissions(d={}){
   if(admissionDraft.source!==row?.source)admissionDraft.monitor=false
  }
  render(13)
+ if(!S.admissions&&!admissionDraft)void refreshAdmissions(true)
 }
 
 function admissionForm(d){
@@ -50,7 +65,9 @@ function admissionsPage(){
  const errors=(S.admissions?.errors||[]).map(e=>'<p class="adm-warning">'+esc(e.file+' · '+e.error)+'</p>').join('')
  const wrap=body=>'<div class="adm">'+errors+body+'</div>'
  if(admissionDraft)return wrap(admissionForm(admissionDraft))
- if(!r)return wrap(`<section><h2>追踪目标专业</h2><p>先填院校、专业和招生年度。添加招生网公告页，就能检查更新，逐年对照分数、书目和复试安排。</p>
+ const notice=admissionSyncError?`<div class="row adm-warning" role="status"><span>${esc(admissionSyncError)}${S.admissions?' 当前显示上次读取的档案。':''}</span>${admButton('retry','重试','link')}</div>`:''
+ if(!S.admissions)return wrap(notice||'<p role="status">正在读取院校档案…</p>')
+ if(!r)return wrap(notice+`<section><h2>追踪目标专业</h2><p>先填院校、专业和招生年度。添加招生网公告页，就能检查更新，逐年对照分数、书目和复试安排。</p>
  <div class="row">${admButton('new','添加院校','primary')}${admButton('ask','让 Pi 帮我查')}</div></section>`)
  admissionId=r.id
  const groups=[...new Set(admissionRows().map(x=>x.group))]
@@ -71,7 +88,7 @@ function admissionsPage(){
  ${r.changed?`<p class="adm-warning">网页内容有变化，请核对专业、年份及公告原文。</p><details><summary>上次确认的摘录</summary><p>${esc(r.previous)}</p></details>`:''}
  ${r.excerpt?`<details ${r.changed?'open':''}><summary>最新网页摘录</summary><p>${esc(r.excerpt)}</p></details>`:''}
  ${r.changed?admButton('ack','已查看，以此页为新基准'):''}`:'<small>编辑档案，添加官网链接即可比较网页变化。</small>'
- return wrap(`<div class="adm-toolbar"><select aria-label="目标专业" id="admSchool">${options}</select>${admButton('new','添加院校')}</div>
+ return wrap(notice+`<div class="adm-toolbar"><select aria-label="目标专业" id="admSchool">${options}</select>${admButton('new','添加院校')}</div>
  <section><div class="row"><h3>历年分数</h3>${admButton('year','补充年份','link')}</div>
  <div class="adm-table"><table><thead><tr><th>年度</th><th>复试线</th><th>拟录取最低¹</th><th>复试日期</th></tr></thead><tbody>${table}</tbody></table></div>
  <small>¹ 初试总分。点击年度查看口径，空缺以 — 表示。</small></section>
@@ -96,17 +113,24 @@ document.addEventListener('submit',async e=>{
   const payload=Object.fromEntries(new FormData(form))
   const saved=await api('admissions',{op:'save',...payload,id:admissionDraft.id,version:admissionDraft.version,monitor:!!payload.monitor})
   S.admissions=saved
+  admissionSyncError=''
   admissionId=saved.id
   admissionDraft=null
   if(view===13)render(13)
   window.renderHarnessSidebar?.()
   toast('已保存至本机院校追踪目录')
- }catch(e){toast(e.message)}finally{submit.disabled=false}
+ }catch(e){toast(admissionError(e)+' 草稿仍在当前窗口，尚未确认保存。')}finally{submit.disabled=false}
 })
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-adm]')
  if(!b)return
  const op=b.dataset.adm,r=selectedAdmission()
+ if(op==='retry'){
+  b.disabled=true
+  b.textContent='读取中…'
+  try{await refreshAdmissions(true)}finally{b.disabled=false;b.textContent='重试'}
+  return
+ }
  if(op==='interview')return openInterview(r)
  if(op==='ask')return window.sendToHarness(r?
   '请用 track_admissions 查阅 '+admissionLabel(r)+' '+r.year+' 年档案，ID 为 '+r.id+'。'+(r.source?'先检查登记的官网。':'')+'从招生办与学院官网核对专业、招生要求、参考书、复试时间和分数口径，逐项附原文链接并比较往年。来源不足标为待查，有依据的修改用 draft 交给我确认。':
@@ -119,8 +143,10 @@ document.addEventListener('click',async e=>{
  if(op==='check'||op==='ack'){
   b.disabled=true
   b.textContent='处理中…'
-  try{S.admissions=await api('admissions',{op:op==='ack'?'acknowledge':'check',id:r.id,checkVersion:r.checkVersion})}
-  catch(e){toast(e.message)}finally{
+  try{
+   S.admissions=await api('admissions',{op:op==='ack'?'acknowledge':'check',id:r.id,checkVersion:r.checkVersion})
+   admissionSyncError=''
+  }catch(e){toast(admissionError(e))}finally{
    if(view===13&&!admissionDraft)render(13)
    window.renderHarnessSidebar?.()
   }
@@ -130,16 +156,46 @@ document.addEventListener('click',async e=>{
 })
 
 // Keep active views fresh without replacing an in-progress edit.
+let readingAdmissions=false,nextAdmissionPoll=0
+async function refreshAdmissions(retry=false){
+ if(readingAdmissions||view!==13||admissionDraft||(!retry&&Date.now()<nextAdmissionPoll))return
+ const previous=S.admissions
+ const current=()=>view===13&&!admissionDraft&&S.admissions===previous
+ readingAdmissions=true
+ try{
+  if(!retry&&previous){
+   const diff=await api('vault-version')
+   if(!current())return
+   if(diff.admissions===previous.revision){
+    if(admissionSyncError){admissionSyncError='';render(13)}
+    return
+   }
+  }
+  const fresh=await api('admissions',{op:'list'})
+  if(!current())return
+  S.admissions=fresh
+  admissionSyncError=''
+  nextAdmissionPoll=0
+  render(13)
+ }catch(e){
+  if(!current())return
+  nextAdmissionPoll=Date.now()+15000
+  const message=admissionError(e)
+  if(admissionSyncError!==message){admissionSyncError=message;render(13)}
+ }finally{readingAdmissions=false}
+}
 let readingVault=false
 setInterval(async()=>{
- if(readingVault||!S||document.hidden||![5,13].includes(view))return
- const ready=()=>view===5?!kbMdEdit&&!kbLinkForm&&['mindmap','card'].includes(kbView)&&!document.activeElement?.matches('#page input,#page textarea,#page select'):view===13&&!admissionDraft
+ if(!S||document.hidden)return
+ if(view===13)return refreshAdmissions()
+ if(readingVault||view!==5)return
+ const ready=()=>view===5&&!kbMdEdit&&!kbLinkForm&&['mindmap','card'].includes(kbView)&&!document.activeElement?.matches('#page input,#page textarea,#page select')
  if(!ready())return
  readingVault=true
  try{
   const before=S,v=view
   const diff=await api('vault-version')
-  if((v===5?diff.kb===S.vaultRevision:diff.admissions===S.admissions?.revision)||!ready())return
+  if(diff.kb===S.vaultRevision||!ready())return
   const fresh=await api('state')
   if(view!==v||S!==before||!ready())return
   S=fresh
