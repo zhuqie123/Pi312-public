@@ -106,7 +106,7 @@
     if (!S) return
     const curKey = activeCanvasKey()
     const tp = savedPlan(S.today)
-    const leftToday = tp ? tp.items.filter(x => !x.done).length : 0
+    const leftToday = tp ? tp.items.filter(x => !x.done&&x.kind!=='休息').length : 0
     const retryCnt = wrong().length + (S.learning?.retries?.length || 0) + (S.learning?.drills?.length || 0)
     const kbCnt = (S.desk?.list || []).filter(t => !t.archived).length
     const needsRecal = !!S.calendar?.recalibration?.needsRecalibration
@@ -126,7 +126,9 @@
       return ['subject:'+p.id,p.title,ic,p.subtitle,badge]
     })
     const spHead=`<div class="h-subsec-row"><span>我的科目页</span><button type="button" class="h-subsec-edit" data-do="path:exam" title="修改考研科目">改科目</button></div>`
-    $('#hTools').innerHTML=WORKSPACE_TOOLS.map(menu).join('')+spHead+(spPages.length?spPages.map(menu).join(''):'<button type="button" class="h-tool-btn" data-do="path:exam">'+icon('grid',16)+'<span>确认考研科目…</span></button>')
+    const home = !canvasOpen&&!chatMessages.length
+    const dashboard=`<button type="button" id="openDashboard" class="h-tool-btn${home?' on':''}" ${home?'aria-current="page"':''}>${icon('chart',16)}<span>仪表盘</span></button>`
+    $('#hTools').innerHTML=dashboard+WORKSPACE_TOOLS.map(menu).join('')+spHead+(spPages.length?spPages.map(menu).join(''):'<button type="button" class="h-tool-btn" data-do="path:exam">'+icon('grid',16)+'<span>确认考研科目…</span></button>')
     $('#hQuickCanvas').innerHTML=''
     const sessions = S.sessions || []
     $('#hSessions').innerHTML = sessions.length
@@ -260,7 +262,7 @@
         c.chips.map(([label,prompt])=>`<button type="button" class="ctx-chip" data-ctx-prompt="${esc(prompt)}"><span>${esc(label)}</span><i>↗</i></button>`).join('')+
       '</div></div>'
     }
-    return '<div class="h-welcome">'+nextStep()+'</div>'
+    return nextStep()
   }
 
   function renderPlanCard(steps) {
@@ -274,6 +276,7 @@
     const oldTop=host.scrollTop,follow=host.scrollHeight-host.clientHeight-oldTop<48||host.dataset.sid!==currentSessionId
     host.dataset.sid=currentSessionId
     if (!chatMessages.length) {
+      $('#chatTitle').textContent=canvasOpen?'新对话':'学习仪表盘'
       host.innerHTML = renderWelcome()
       return
     }
@@ -809,6 +812,16 @@
 
   // Events
   $('#newChatBtn').onclick = startNewChat
+  $('#hTools').addEventListener('click',e=>{
+    if(!e.target.closest('#openDashboard'))return
+    if(streaming)return toast('请等 Pi 说完再回到仪表盘。')
+    if(fsPane)setFullscreenPane('')
+    if(canvasOpen)closeCanvas()
+    if(chatMessages.length)startNewChat()
+    $('#hInput').blur()
+    $('#hMessages').scrollTop=0
+    $('.today-hub h1')?.focus({preventScroll:true})
+  })
   $('#hSendBtn').onclick = () => sendMessage()
   $('#hSlashBtn').onclick = () => {
     const inp = $('#hInput')

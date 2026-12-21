@@ -2,8 +2,35 @@ import {loadAttempt} from './teaching.mjs'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {qbank} from './qbank.mjs'
-import {createLearning,questionKey,units} from './learning.mjs'
+import {createLearning,questionKey,units,practiceWindow} from './learning.mjs'
 import {catalog} from './calendar.mjs'
+
+// The visible chart spans a year boundary. An older miss can still explain a return.
+{
+ const dayAt=offset=>new Date(Date.UTC(2027,0,3+offset)).toISOString().slice(0,10)
+ const {days,add}=practiceWindow(dayAt)
+ assert.equal(days.length,14)
+ assert.equal(days[0].day,'2026-12-21')
+ add('repeat',dayAt(-60),false,0)
+ add('repeat',dayAt(-9),true,1)
+ add('repeat',dayAt(-8),true,0)
+ assert.equal(days.at(-9).recovered,1)
+ add('repeat',dayAt(-2),false,0)
+ add('repeat',dayAt(-1),true,0)
+ assert.equal(days.at(-9).recovered,0)
+ assert.equal(days.at(-2).recovered,1)
+ add('retry',dayAt(0),false,0)
+ add('retry',dayAt(0),true,0)
+ add('hint',dayAt(-2),false,0)
+ add('hint',dayAt(0),true,1)
+ add('hint',dayAt(0),true,0)
+ add('ungraded',dayAt(0),null,0)
+ add('future',dayAt(1),true,0)
+ for(let i=0;i<70;i++)add('new'+i,dayAt(0),true,0)
+ assert.deepEqual(days.at(-1),{day:'2027-01-03',right:72,miss:1,help:1,recovered:0})
+ assert.equal(days.reduce((n,d)=>n+d.recovered,0),1)
+}
+
 const db=new DatabaseSync(':memory:')
 const all=(sql,...args)=>db.prepare(sql).all(...args),run=(sql,...args)=>db.prepare(sql).run(...args)
 let day=10

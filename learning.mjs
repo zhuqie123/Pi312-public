@@ -2,6 +2,31 @@
 // Imported question row ids are transient: the importer rebuilds its table.
 import {createHash} from 'node:crypto'
 import {catalog} from './calendar.mjs'
+
+// Feed each question's graded attempts in submission order. Only daily totals
+// reach the dashboard. A same-day correction is useful, but not a delayed retry.
+export function practiceWindow(date){
+ const days=Array.from({length:14},(_,i)=>({day:date(i-13),right:0,miss:0,help:0,recovered:0}))
+ const byDate=new Map(days.map(d=>[d.day,d]))
+ const last=new Map(),recovered=new Map()
+ function add(id,day,correct,assisted){
+  if(correct==null||day>days.at(-1).day)return
+  const bucket=byDate.get(day)
+  const previous=last.get(id)
+  if(bucket){
+   bucket[assisted?'help':correct?'right':'miss']++
+   if(correct&&!assisted&&previous?.miss&&previous.day<day){
+    // Attribute each distinct item to its most recent successful return.
+    const earlier=recovered.get(id)
+    if(earlier)earlier.recovered--
+    bucket.recovered++
+    recovered.set(id,bucket)
+   }
+  }
+  last.set(id,{day,miss:assisted?previous?.miss:!correct})
+ }
+ return {days,add}
+}
 export const units={
  'c0-6-1':[3,4],'c1-2-1':[5],'c1-4-1':[6],'c2-1-1':[7,8],'c3-2-1':[9,10],
  'c4-2-1':[0,1,2,11,12],'c5-1-1':[13],'c5-3-1':[14],'c6-2-1':[15],'c6-2-2':[16]

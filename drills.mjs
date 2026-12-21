@@ -130,16 +130,18 @@ export function drills({readingRoom,db,all,run,date,tutor,searchAll,searchWeb=nu
   return {attemptId:r.id,recorded:!!recorded.changes,firstAttempt:!last,solution:q.solution,assisted:!!r.assisted,correct:r.correct,due:r.due,pick:r.pick,multi:isMulti}
  }
 
- function annotate(calendar,learning,desk){
+ function annotate(calendar,learning,desk,attempt){
   const log=calendar.log={}, add=(day,label)=>{(log[day]??=[]).push(label)}
   const stats=calendar.activity
   for(const r of all('select day,k,json_extract(data,\'$.rating\') rating from records where kind=\'review\' and json_extract(data,\'$.detail.q\') is null')){
    add(r.day,(desk.list.find(t=>t.k===r.k)?.name||'考点')+' · '+['','再练','不稳','通过'][r.rating])
   }
-  for(const r of all('select day,subject,source,qnum,correct,assisted from exam_evidence')){
+  for(const r of all('select day,subject,source,qnum,correct,assisted,fingerprint from exam_evidence order by id')){
+   attempt?.('exam:'+r.fingerprint,r.day,r.correct,r.assisted)
    add(r.day,r.subject+' · '+r.source+' #'+r.qnum+' · '+(r.correct==null?'待核对':r.correct?'答对':'答错')+(r.assisted?'（有提示）':''))
   }
-  for(const r of all('select day,kind,scope,correct,assisted from practice_log')){
+  for(const r of all("select day,kind,scope,correct,assisted,case when kind='AI 模拟' then question end as drill from practice_log order by id")){
+   if(r.drill)attempt?.('drill:'+r.drill,r.day,r.correct,r.assisted)
    const a=stats[r.day]??={quiz:0,review:0}
    a.extra=(a.extra||0)+1
    add(r.day,r.kind+' · '+r.scope+' · '+(r.correct==null?'已交卷':r.correct?'答对':'答错')+(r.assisted?'（有提示）':''))

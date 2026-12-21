@@ -2,6 +2,7 @@ import {loadAttempt} from './teaching.mjs'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {drills} from './drills.mjs'
+import {createLearning} from './learning.mjs'
 import {importPaper,qbank} from './qbank.mjs'
 const db=new DatabaseSync(':memory:')
 const all=(sql,...args)=>db.prepare(sql).all(...args),run=(sql,...args)=>db.prepare(sql).run(...args)
@@ -12,9 +13,11 @@ const put=rows=>importPaper({year:'2021',rows},desk,db,all,run)
 assert.throws(()=>put(row+'\n'+row))
 assert.equal(all('select * from exam_questions').length,0)
 assert.equal(put(row).n,1)
-db.exec('create table records(day,kind,k,data);create table exam_evidence(day,subject,source,qnum,correct,assisted)')
+db.exec('create table records(day,kind,k,data)')
 let d=12
-const service=drills({db,all,run,date:(x=0)=>'2026-12-'+(d+x),tutor:async()=>({answer:'模拟题',solution:'A 理由'}),searchAll:()=>[]})
+const date=(x=0)=>'2026-12-'+(d+x)
+createLearning({db,all,run,date})
+const service=drills({db,all,run,date,tutor:async()=>({answer:'模拟题',solution:'A 理由'}),searchAll:()=>[]})
 const handle=p=>service.handle(p,desk)
 const scope={k:1,text:'二因素',quote:'讨论'}
 const pre=await handle({...scope,op:'preview'})

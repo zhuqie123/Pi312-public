@@ -5,7 +5,7 @@ import {teachingEvidence} from './teaching.mjs'
 import {createAdmissions} from './admissions.mjs'
 import {searchWeb,bibliography} from './network.mjs'
 import {drills} from './drills.mjs'
-import {createLearning,questionKey} from './learning.mjs'
+import {createLearning,questionKey,practiceWindow} from './learning.mjs'
 import {createReentry} from './reentry.mjs'
 import {calendar} from './calendar.mjs'
 import {createCourseRegistry} from './course-registry.mjs'
@@ -141,7 +141,13 @@ function state(){
  calendar.roadmap=enriched.roadmap
  calendar.weeklyRoadmap=enriched.weeklyRoadmap
  const progress=learning.summary(desk,calendar,summary)
- practice.annotate(calendar,progress,desk)
+ const practiceDays=practiceWindow(date)
+ practice.annotate(calendar,progress,desk,practiceDays.add)
+ for(let i=events.length-1;i>=0;i--){
+  const e=events[i]
+  practiceDays.add('builtin:'+e.k+':'+e.q,e.day,bank[e.k][e.q][2]===e.pick,e.hint)
+ }
+ calendar.practiceDays=practiceDays.days
  reentry.recommend(progress,desk,events)
  progress.reading=readingPriorities(desk,wrongByK,date())
  for(const e of events)(calendar.log[e.day]??=[]).push(names[e.k]+' · '+(bank[e.k][e.q][2]===e.pick?'答对':'答错'))
@@ -560,8 +566,8 @@ const server=createServer(async(req,res)=>{
  if(req.headers.host!==host){res.writeHead(403);return res.end()}
  if(req.method==='GET'&&(req.url==='/vendor/three.module.js'||req.url==='/vendor/three.core.js')){
  res.setHeader('Content-Type','text/javascript;charset=utf-8');res.setHeader('Cache-Control','private, max-age=86400');return res.end(readFileSync(join(root,'node_modules/three/build',req.url.slice(8))))}
- if(req.method==='GET'&&['/','/reentry.js','/path.js','/practice.js','/brain3d.js','/day.js','/studio.js','/harness.js','/app.js','/admissions.js','/interview.js','/reading.js','/style.css'].includes(req.url)){
- res.setHeader('Content-Type',({'/':'text/html','/reentry.js':'text/javascript','/practice.js':'text/javascript','/path.js':'text/javascript','/brain3d.js':'text/javascript','/day.js':'text/javascript','/studio.js':'text/javascript','/harness.js':'text/javascript','/reading.js':'text/javascript','/admissions.js':'text/javascript','/interview.js':'text/javascript','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+';charset=utf-8')
+ if(req.method==='GET'&&['/','/summit.svg','/dashboard.js','/reentry.js','/path.js','/practice.js','/brain3d.js','/day.js','/studio.js','/harness.js','/app.js','/admissions.js','/interview.js','/reading.js','/style.css'].includes(req.url)){
+ res.setHeader('Content-Type',({'/':'text/html','/summit.svg':'image/svg+xml','/dashboard.js':'text/javascript','/reentry.js':'text/javascript','/practice.js':'text/javascript','/path.js':'text/javascript','/brain3d.js':'text/javascript','/day.js':'text/javascript','/studio.js':'text/javascript','/harness.js':'text/javascript','/reading.js':'text/javascript','/admissions.js':'text/javascript','/interview.js':'text/javascript','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+';charset=utf-8')
  return res.end(readFileSync(join(root,'web',req.url==='/'?'index.html':req.url),'utf8').replace('__TOKEN__',secret))}
  if(req.method!=='POST'||req.headers['x-study']!==secret||req.headers.origin!=='http://'+host){res.writeHead(403);return res.end()}
  if(req.url==='/harness/stream'){

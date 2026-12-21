@@ -270,7 +270,7 @@ function renderExamSlotsFormHtml(scope='settings'){
  const isHome=scope==='home'
  return `<div class="slot-setup${isHome?' is-home':''}" data-slot-scope="${scope}">
   ${isHome?`<div class="slot-hero-head">
-   <div><span class="ctx-tag">第一步 · 确认考研科目</span><h2>先确认你考哪些科目，研pi 立即为你建立专属页面</h2><p class="muted">选好政治、外语与专业课组合后，系统会按你的真实考纲自动建立「专业课 / 外语 / 政治」学习页，不考的科目绝不打扰。</p></div>
+   <div><h2>选择考试科目</h2><p class="muted">只显示你要考的科目，之后可以在设置里修改。</p></div>
   </div>`:''}
   <div class="slot-grid">
    <div class="slot-unit">

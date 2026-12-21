@@ -82,25 +82,6 @@ const shortSnippet=t=>{
 }
 const act=(code,label,cls='',title='')=>'<button type="button" class="'+cls+'" data-day="'+code+'"'+(title?' title="'+esc(title)+'"':'')+'>'+label+'</button>'
 
-function weekStrip(){
- const mon=mondayOfDay(S.today)
- const cells=[]
- for(let i=0;i<7;i++){
-  const d=addDays(mon,i)
-  const p=effectivePlan(d)
-  const actv=S.calendar.activity?.[d]
-  const total=p?.items?.length||0
-  const done=total?p.items.filter(x=>x.done).length:0
-  const full=total>0&&done===total
-  const mins=total?p.items.reduce((a,x)=>a+x.min,0):0
-  cells.push('<button type="button" data-day="jump:'+d+'" class="week-cell'+(d===S.today?' is-today':'')+(full?' is-done':'')+(total?' has-plan':'')+'">'+
-   '<small>'+weekdayName(d)+'</small><b>'+Number(d.slice(8))+'</b>'+
-   (total?'<em>'+(full?'✓ ':done+'/'+total+' · ')+mins+'m</em>':actv?'<em>练 '+(actv.quiz+(actv.exam||0)+(actv.extra||0)+actv.review)+'</em>':'<em>—</em>')+
-   '</button>')
- }
- return '<div class="week-strip">'+cells.join('')+'</div>'
-}
-
 function dayContext(i){
  const day=planDate(),p=daily(day).plan,t=p.items[i]
  return {id:'arrange:'+day+':'+(t?t.kind+t.id+t.part:'all'),label:t?topicName(t):day+' 学习安排',body:[day+' '+weekdayName(day),clock(p.start)+' 开始，可用 '+p.budget+' 分钟',...(t?[t]:p.items).map(x=>[x.kind,topicName(x),x.min+' 分钟',x.done?'已完成':'未完成',x.goal].join(' '))].join('\n')}

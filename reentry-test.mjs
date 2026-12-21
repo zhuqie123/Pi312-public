@@ -44,6 +44,7 @@ const age=(past='2000-01-01')=>{
  run("update reentry_days set day=? where day=?",past,day)
 }
 const day=(await state()).today
+const todayPractice=async()=>(await state()).calendar.practiceDays.at(-1)
 async function checkTutor(ref){
  const calls=[]
  const mock=createServer(async(req,res)=>{
@@ -96,6 +97,7 @@ async function checkTutor(ref){
 try{
  assert.equal(await focus(),undefined)
  await post('attempt',{k:0,q:0,pick:1,conf:2,reason:'两个环境就是两组？'})
+ assert.deepEqual(await todayPractice(),{day,right:0,miss:1,help:0,recovered:0})
  assert.equal(await focus(),undefined)
  age()
  const a=await focus()
@@ -123,6 +125,7 @@ try{
  assert.equal((await step(a.ref,'open')).assisted,true)
  const helped=await step(a.ref,'answer',{pick:'A',assisted:false})
  assert(helped.correct&&helped.assisted)
+ assert.deepEqual(await todayPractice(),{day,right:0,miss:0,help:1,recovered:0})
  assert.equal((await state()).events[0].hint,1)
  await assert.rejects(step(a.ref,'answer',{pick:'A'}),/变化/)
  age('2000-01-03')
@@ -132,6 +135,7 @@ try{
  assert.equal((await step(b.ref,'open')).assisted,false)
  const retried=await step(b.ref,'answer',{pick:'A'})
  assert(retried.correct&&!retried.assisted)
+ assert.deepEqual(await todayPractice(),{day,right:1,miss:0,help:0,recovered:1})
  age('2000-01-04')
  assert.equal(await focus(),undefined)
  assert.equal((await state()).mistakes.stats.active,1,'repeating an item is not a transfer check')
@@ -152,6 +156,7 @@ try{
  await answer(6,'B') // no answer key
  await answer(7,'B')
  for(let j=0;j<61;j++)await answer(6,'B') // the selected question falls outside the recent sample
+ assert.deepEqual(await todayPractice(),{day,right:4,miss:8,help:1,recovered:0})
  age('2000-01-05')
  run("update mistake_book set fingerprint='qbank:7' where source_label='练习卷 #7'")
  run('update exam_questions set id=7001 where id=?',qs[6].id)
@@ -176,6 +181,7 @@ try{
  assert.equal(next.right,1)
  await step(next.ref,'open')
  assert((await step(next.ref,'answer',{pick:'A'})).correct)
+ assert.deepEqual(await todayPractice(),{day,right:1,miss:0,help:0,recovered:1})
  age('2000-01-07')
  const other=await focus()
  await step(other.ref,'open')
@@ -195,6 +201,7 @@ try{
  await assert.rejects(step(drill.ref,'answer',{pick:'C'}),/多选题/)
  const done=await step(drill.ref,'answer',{pick:'BC'})
  assert.equal(done.correct,true)
+ assert.deepEqual(await todayPractice(),{day,right:1,miss:0,help:0,recovered:1})
  assert.equal(one("select count(*) n from practice_log where question='test'").n,2)
  console.log('三类原题选取、低频低正确率、暂停与留步、跨日撤提示、题库变化与重复提交检查通过')
 }finally{
