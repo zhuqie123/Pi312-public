@@ -1842,3 +1842,38 @@ input,select,textarea,.choice{background:rgba(255,255,255,.62);border:1px solid 
 #versionBadge{border:0;color:var(--accent,#226456);padding:5px 10px;font-size:12px}
 #releasePage{color:inherit;font-size:14px}
 #dailyUpdates{width:auto;accent-color:#286253}
+
+/* The first read leaves choices folded until the student asks for them. */
+#page:has(.step-card)>.panel{max-width:720px;margin:12px auto;padding:clamp(17px,4cqw,32px);background:var(--paper-solid)}
+.step-card{display:grid;gap:17px;line-height:1.75;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+.step-card :is(h2,p,.box){margin:0}
+.step-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--link)}
+.step-heading small{color:inherit;font-weight:600;letter-spacing:.04em}
+.step-heading span{flex:none;background:var(--soft);padding:3px 12px;border-radius:20px;font-size:12px}
+.step-card h2{font-size:clamp(17px,3.6cqw,21px);font-weight:600;line-height:1.65;white-space:pre-wrap;outline:none}
+.step-pad{display:grid;gap:8px;margin-top:6px}
+.step-pad label{display:flex;gap:9px;align-items:baseline;font-size:14px;font-weight:500;color:var(--ink)}
+.step-pad label small,#stepStatus{font-size:12px;color:var(--link)}
+.step-pad textarea{font:inherit;font-size:15px;width:100%;min-height:74px;padding:10px 12px;margin:0;background:var(--soft);border:1px solid var(--line);border-radius:12px;resize:vertical}
+.step-pad textarea::placeholder{color:var(--link);opacity:.9}
+.step-tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+.step-tools .link{margin:0;padding:6px 0;color:var(--link)}
+.step-help{margin-top:-10px}
+.step-help:not(:has(button)),#stepStatus:empty{display:none}
+.step-actions{border-top:1px solid var(--edge);padding-top:18px}
+.step-original summary{color:var(--link);cursor:pointer}
+.step-original[open] h2{margin:12px 0;font-size:16px}
+.step-options{display:grid;gap:8px}
+.step-options button{display:flex;gap:12px;text-align:left;justify-content:flex-start;align-items:baseline;white-space:normal;width:100%;line-height:1.6;padding:11px 15px;font-weight:450;border:1px solid var(--edge);border-radius:12px}
+.step-options b{font-weight:700;color:var(--link)}
+.step-options [aria-pressed=true]{background:var(--tint);border-color:var(--primary);box-shadow:inset 3px 0 var(--primary)}
+.step-options button:disabled{opacity:1;cursor:default}
+.step-card :is(button,textarea,summary):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.msg-actions [data-do="step:open"]{font-size:14px;padding:8px 14px}
+@media(max-width:680px){
+ .h-shell.has-canvas:has(.step-card){grid-template-columns:minmax(0,1fr)}
+ .has-canvas:has(.step-card) :is(.h-chat,#expandWork){display:none}
+ #page:has(.step-card){padding:8px 10px 26px;scrollbar-gutter:auto}
+ .step-pad textarea{font-size:16px}
+ .step-tools button{min-height:40px}
+}

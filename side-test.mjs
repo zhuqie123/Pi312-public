@@ -838,7 +838,7 @@ try{
   await req('mistakes',{op:'update',id:mb1.item.id,cause:'概念混淆',trapNote:'同一性是有条件的相对的，斗争性是无条件的绝对的'})
   const mbKit=await req('harness/kit',{op:'inspect',queryText:'复盘一下我的错题本'})
   assert(mbKit.tools.some(t=>t.name==='manage_mistakes'))
-  assert(mbKit.snapshot.includes('错题本')&&mbKit.snapshot.includes('顽固 1'))
+  assert(mbKit.snapshot.includes('错题本')&&mbKit.snapshot.includes('重复出错 1'))
   // Regular concept query keeps manage_mistakes deferred (0 bloat!)
   const mbOffKit=await req('harness/kit',{op:'inspect',queryText:'介绍一下感觉记忆的容量'})
   assert(!mbOffKit.tools.some(t=>t.name==='manage_mistakes'))

@@ -6,6 +6,7 @@ import {createAdmissions} from './admissions.mjs'
 import {searchWeb,bibliography} from './network.mjs'
 import {drills} from './drills.mjs'
 import {createLearning,questionKey} from './learning.mjs'
+import {createReentry} from './reentry.mjs'
 import {calendar} from './calendar.mjs'
 import {createCourseRegistry} from './course-registry.mjs'
 import {createCourseBriefs} from './course-briefs.mjs'
@@ -65,6 +66,7 @@ const mistakes=createMistakeBook({db,all,run,date,getProfile:()=>profiles.get()}
 const readingRoom=createReadingRoom({dir,all,date,mistakes,topics:()=>book.dashboard([]).list})
 const readingProgress=createReadingProgress({db,room:readingRoom})
 const practice=drills({readingRoom,db,all,run,date,tutor,searchAll,searchWeb,book})
+const reentry=createReentry({db,all,run,date,bank})
 const syncMistakeToVault=(m,unlink=false)=>{
  if(!m)return
  try{
@@ -140,14 +142,16 @@ function state(){
  calendar.weeklyRoadmap=enriched.weeklyRoadmap
  const progress=learning.summary(desk,calendar,summary)
  practice.annotate(calendar,progress,desk)
+ reentry.recommend(progress,desk,events)
  progress.reading=readingPriorities(desk,wrongByK,date())
  for(const e of events)(calendar.log[e.day]??=[]).push(names[e.k]+' · '+(bank[e.k][e.q][2]===e.pick?'答对':'答错'))
  const mc=publicModelConfig(),examProfile=profiles.get()
  return {admissions:admissions.list(),vaultRevision:vaultSync.revision,examProfile,examPresets:profiles.listPresets(),coursePacks:profiles.listCoursePacks(),courseBriefs:courseBriefs.getAll(),modulePresets:courseBriefs.presets,mistakes:mbSnap,learning:progress,calendar,tasks:jobs.state(),sessions:agentHarness.listSessions(),desk:{...desk,examProfile},qbank:summary,cards,pack,schedule,events:events.slice(0,60),total:events.length,today:date(),notes,bank,names,files:[{name:pack,n:cards.length},...all('select name,count(*) as n from sources group by name order by min(id)')],journal:all('select * from journal order by id desc limit 20'),hasKey:mc.hasSavedKey||mc.hasEnvKey,modelConfig:mc}
 }
-function attempt({k,q,pick,conf,hint,reason}){
+function attempt({k,q,pick,conf,hint,reason},exact=false){
  const s=state().schedule.find(r=>r.k===k)
- if(!s||s.q!==q||![0,1,2].includes(pick)||![1,2,3].includes(conf))throw Error('题目已更新，请刷新')
+ if(!s||!bank[k]?.[q]||(!exact&&s.q!==q)||![0,1,2].includes(pick)||![1,2,3].includes(conf))throw Error('题目已更新，请刷新')
+ hint=!!hint||reentry.assisted('builtin:'+k+':'+q)
  const ok=bank[k][q][2]===pick
  if(!ok&&!String(reason||'').trim())throw Error('先记录选择理由')
  const prev=all('select * from events where k=? order by id desc limit 1',k)[0]
@@ -318,7 +322,11 @@ const api=async(req,buf)=>{
  if(['/ask','/side','/drills','/calendar'].includes(req.url)){
   Object.assign(p,modelSettings(p))
  }
- switch(req.url){
+ return dispatch(req.url,p)
+}
+async function dispatch(url,p,exact=false){
+ switch(url){
+ case '/reentry':return reentry.handle(p,state().learning.reentry,dispatch)
  case '/updates':return updates(p)
  case '/vault-version':return {kb:vaultSync.revision,admissions:admissions.revision}
  case '/interview':return interview(p)
@@ -382,6 +390,7 @@ const api=async(req,buf)=>{
  case '/paper-import':return importPaper(p,state().desk,db,all,run)
  case '/web-search':return {reply:bibliography(await searchWeb(p.query))}
  case '/drills':{
+  if(p.op==='answer')p.assisted=!!p.assisted||reentry.assisted('drill:'+p.id)
   const res=await practice.handle(p,state().desk)
   if(p.op!=='answer'||!res?.recorded)return res
   const meta=JSON.parse(all('select meta from drills where id=?',p.id)[0].meta||'{}')
@@ -418,6 +427,7 @@ const api=async(req,buf)=>{
   return res
  }
  case '/exam-attempt':{
+  p.assisted=!!p.assisted||reentry.assisted('exam:'+p.key)
   const duplicate=all('select 1 from exam_evidence where request=?',p.request||'')[0]
   const check=Number.isInteger(p.readingK)&&!duplicate?learning.untried(p.readingK):null
   const res=learning.record(p)
@@ -435,7 +445,7 @@ const api=async(req,buf)=>{
     if(eq){
      const ks=JSON.parse(eq.kb_ks)
      const rec=mistakes.record({
-      fingerprint:`qbank:${eq.id}`,sourceKind:'qbank',reason:res.reason,sourceLabel:`${eq.source} #${eq.qnum}`,
+      fingerprint:`qbank:${res.fingerprint}`,sourceKind:'qbank',reason:res.reason,sourceLabel:`${eq.source} #${eq.qnum}`,
       subject:eq.subject||'',stem:eq.stem,options:JSON.parse(eq.options),topicK:ks.length===1?ks[0]:undefined,
       myAnswer:p.pick||'',rightAnswer:eq.answer||'',analysis:eq.explanation||''
      })
@@ -489,7 +499,7 @@ const api=async(req,buf)=>{
  case '/harness/kit':return agentHarness.handleKitOp(p)
  case '/harness/abort':return agentHarness.abortRun(p.runId)
  case '/state':return state()
- case '/attempt':return attempt(p)
+ case '/attempt':return attempt(p,exact)
  case '/search':return search(String(p.query).slice(0,240),p.file)
  case '/note':if(p.body?.trim())run('insert into journal(day,body) values(?,?)',date(),p.body.slice(0,12000));return {}
  case '/export':return exportVault()
@@ -550,8 +560,8 @@ const server=createServer(async(req,res)=>{
  if(req.headers.host!==host){res.writeHead(403);return res.end()}
  if(req.method==='GET'&&(req.url==='/vendor/three.module.js'||req.url==='/vendor/three.core.js')){
  res.setHeader('Content-Type','text/javascript;charset=utf-8');res.setHeader('Cache-Control','private, max-age=86400');return res.end(readFileSync(join(root,'node_modules/three/build',req.url.slice(8))))}
- if(req.method==='GET'&&['/','/path.js','/practice.js','/brain3d.js','/day.js','/studio.js','/harness.js','/app.js','/admissions.js','/interview.js','/reading.js','/style.css'].includes(req.url)){
- res.setHeader('Content-Type',({'/':'text/html','/practice.js':'text/javascript','/path.js':'text/javascript','/brain3d.js':'text/javascript','/day.js':'text/javascript','/studio.js':'text/javascript','/harness.js':'text/javascript','/reading.js':'text/javascript','/admissions.js':'text/javascript','/interview.js':'text/javascript','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+';charset=utf-8')
+ if(req.method==='GET'&&['/','/reentry.js','/path.js','/practice.js','/brain3d.js','/day.js','/studio.js','/harness.js','/app.js','/admissions.js','/interview.js','/reading.js','/style.css'].includes(req.url)){
+ res.setHeader('Content-Type',({'/':'text/html','/reentry.js':'text/javascript','/practice.js':'text/javascript','/path.js':'text/javascript','/brain3d.js':'text/javascript','/day.js':'text/javascript','/studio.js':'text/javascript','/harness.js':'text/javascript','/reading.js':'text/javascript','/admissions.js':'text/javascript','/interview.js':'text/javascript','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+';charset=utf-8')
  return res.end(readFileSync(join(root,'web',req.url==='/'?'index.html':req.url),'utf8').replace('__TOKEN__',secret))}
  if(req.method!=='POST'||req.headers['x-study']!==secret||req.headers.origin!=='http://'+host){res.writeHead(403);return res.end()}
  if(req.url==='/harness/stream'){
@@ -561,12 +571,21 @@ const server=createServer(async(req,res)=>{
   const send=(ev,data)=>{if(!res.writableEnded)res.write('event: '+ev+'\ndata: '+JSON.stringify(data)+'\n\n')}
   try{
    const p=JSON.parse(Buffer.concat(parts).toString()||'{}')
+   let marked=false
    await agentHarness.streamChat({
     runId:p.runId,sessionId:p.sessionId,message:p.message,
     ...modelSettings(p),
     uiContext:p.uiContext||null,
     mentionedKs:Array.isArray(p.mentionedKs)?p.mentionedKs:[],
-    onEvent:send
+    onEvent:(ev,data)=>{
+     const ref=p.uiContext?.reentryRef
+     if(!marked&&typeof ref==='string'&&p.uiContext?.hintBody&&
+      (ev==='delta'&&data.text?.trim()||ev==='done'&&!data.aborted&&data.message?.content)){
+      reentry.markHint(ref)
+      marked=true
+     }
+     send(ev,data)
+    }
    })
   }catch(e){send('error',{error:e.message||'请求失败'})}
   return res.end()

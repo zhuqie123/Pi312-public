@@ -57,6 +57,7 @@ function practiceHub(){
   btn('阅卷','qtab2',quizTab===2?'on':'')+
   btn('错题'+(retryCnt?' <small class="is-alert">'+retryCnt+'</small>':''),'qtab3',quizTab===3?'on':'')+
  '</div>'
+ if(quizTab===7)return reentryPanel()
  if(quizTab===6)return nav+drillPanel()
  if(isPractice){
   const eqTotal=S.qbank?.total||0

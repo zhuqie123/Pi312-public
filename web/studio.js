@@ -590,6 +590,7 @@ function visibleExamQuestion(){
  return visible.length?findExamQById(visible[0].id):null
 }
 function currentReview(){
+ if(view===2&&quizTab===7)return reentryTask?.result?.review||null
  if(view!==2)return null
  if(quizTab===0&&done&&builtinAttemptId)return {kind:'builtin',id:builtinAttemptId}
  if(quizTab===1){
@@ -603,6 +604,7 @@ function thinkingField(id){
  return '<input class="answer-reason" id="'+id+'" maxlength="500" aria-label="判断依据（选填）" placeholder="选填：你依据哪个条件做的判断？">'
 }
 function currentExercise(){
+ if(view===2&&quizTab===7)return reentryExercise()
  if(view!==2)return null
  if(quizTab===0&&!done){
   const [stem,choices]=S.bank[k][q]
@@ -721,10 +723,10 @@ function mistakeBookPage(embedded=false){
  '</div>'
 
  const kpis='<div class="mb-kpis">'+
-  `<button type="button" class="mb-kpi${mbStatus==='active'?' on':''}" data-do="mb:st:active"><small>待消灭</small><b>${st.active||0}</b></button>`+
+  `<button type="button" class="mb-kpi${mbStatus==='active'?' on':''}" data-do="mb:st:active"><small>待回看</small><b>${st.active||0}</b></button>`+
   `<button type="button" class="mb-kpi${mbStatus==='due'?' on':''}" data-do="mb:st:due"><small>今日复测</small><b>${st.dueToday||0}</b></button>`+
   `<button type="button" class="mb-kpi${mbStatus==='high'?' on':''}" data-do="mb:st:high"><small>高信心错</small><b>${st.highConf||0}</b></button>`+
-  `<button type="button" class="mb-kpi${mbStatus==='mastered'?' on':''}" data-do="mb:st:mastered"><small>已消灭</small><b>${st.mastered||0}</b></button>`+
+  `<button type="button" class="mb-kpi${mbStatus==='mastered'?' on':''}" data-do="mb:st:mastered"><small>已归档</small><b>${st.mastered||0}</b></button>`+
  '</div>'
 
  const causeStrip=(st.active||0)>0?'<div class="mb-causes">'+causes.map(c=>btn(c,'mb:cause:'+c,mbCause===c?'on':'')).join('')+'</div>':''
@@ -750,10 +752,10 @@ function mistakeBookPage(embedded=false){
 
  const cardsHtml=filtered.length
   ? filtered.map(m=>{
-   const badge=m.status==='mastered'?'<span class="w-badge ok">已消灭</span>'
-    :m.wrongCount>=2?`<span class="w-badge high">顽固 ×${m.wrongCount}</span>`
+   const badge=m.status==='mastered'?'<span class="w-badge ok">已归档</span>'
+    :m.wrongCount>=2?`<span class="w-badge high">答错过 ${m.wrongCount} 次</span>`
     :m.highConf?'<span class="w-badge high">高信心错</span>'
-    :'<span class="w-badge err">待消灭</span>'
+    :'<span class="w-badge err">待回看</span>'
    const dueTag=m.status==='active'&&m.dueDay?`<small>${m.dueDay<=S.today?'今日复测':m.dueDay}</small>`:`<small>${esc(m.updatedAt)}</small>`
    const shortStem=m.stem.replace(/\s+/g,' ').slice(0,56)+(m.stem.length>56?'…':'')
    return '<details class="wrong-item mb-card" id="mistake-'+m.id+'">'+
@@ -772,7 +774,7 @@ function mistakeBookPage(embedded=false){
       btn('AI 诊断','mb:diag:'+m.id,'primary')+
       btn('变式验收','mb:var:'+m.id,'on')+
       (m.topicK!=null&&item(m.topicK)?btn('查看考点','kbsel'+m.topicK,'secondary'):btn('关联考点','mb:kb:'+m.id,'secondary'))+
-      (m.status==='active'?btn('已消灭','mb:pass:'+m.id,''):btn('重激活','mb:reopen:'+m.id,''))+
+      (m.status==='active'?btn('归档','mb:pass:'+m.id,''):btn('恢复练习','mb:reopen:'+m.id,''))+
       (m.status==='active'&&m.topicK!=null&&item(m.topicK)&&!item(m.topicK).archived?readButton('focus:'+m.topicK+':'+m.id,'研读错因','link'):'')+
       btn('删','mb:del:'+m.id,'link')+
      '</div>'+
@@ -781,7 +783,10 @@ function mistakeBookPage(embedded=false){
   }).join('')
   : '<p class="muted" style="padding:18px 0">暂无错题。刷题、真题、AI 模拟答错会自动收录，也可点右上角「+ 录错题」手动或拍照录入。</p>'
 
- return panel(headBar+kpis+causeStrip)+addForm+panel(cardsHtml)+(embedded?'':examQueue())
+ const f=S.learning?.reentry
+ const invite=f&&!mbAdding&&mbVault==='all'&&mbCause==='全部'&&mbStatus==='active'?
+  panel('<h3>'+esc(f.label)+'</h3><p>'+esc(f.reason)+'</p><div class="ui-actions">'+btn('先读题','step:open','primary')+btn('今天先放下','step:skip','link')+'</div>'):''
+ return panel(headBar+kpis+causeStrip)+addForm+invite+panel(cardsHtml)+(embedded?'':examQueue())
 }
 function wrongBookPanel(){
  return mistakeBookPage(true)+examQueue()
@@ -902,12 +907,12 @@ async function studioClick(a,i){
    return rerenderMb()
   }
   if(cmd==='aiReview'){
-   return window.sendToHarness?.('请加载 error-clinic 技能并调用 manage_mistakes(op:"stats") 与 manage_mistakes(op:"list", status:"active")，帮我复盘当前错题本里的顽固错题和高频错因，给出最有价值的 1–2 个纠偏重点，并把顽固误区同步进长期记忆。')
+   return window.sendToHarness?.('帮我复盘错题本。优先看今天推荐的那一题，没有就挑一个反复出现的错因。只告诉我第一步能做什么。')
   }
   const m=(S?.mistakes?.items||[]).find(x=>x.id===Number(arg))
   if(!m)return toast('找不到该错题')
   if(cmd==='diag'){
-   return window.sendToHarness?.(`请加载 error-clinic，诊断我的错题 #${m.id}（${m.subject}）：\n题干：${m.stem.slice(0,500)}\n选项：${(m.options||[]).join(' / ')}\n我的错答：${m.myAnswer||'未填'}\n当时的判断依据：${m.reason||'未填'}\n正确答案：${m.rightAnswer||'未填'}\n请先沿着作答定位分岔。没有依据时问我当时怎么想的。确认后调用 manage_mistakes(op:"update", id:${m.id}, cause:..., trapNote:...) 写回错题本。`)
+   return window.teachWithPi(`看看错题 #${m.id}，我在哪一步想偏了？没有判断依据的话，先问问我。`,{kind:'mistake',id:m.id,single:true})
   }
   if(cmd==='var'){
    if(typeof selectAigTrack==='function')selectAigTrack(m.vault||'major')
@@ -924,12 +929,12 @@ async function studioClick(a,i){
    return window.sendToHarness?.(`请把错题 #${m.id}（${m.subject}）暴露的易混边界${m.trapNote?'（'+m.trapNote+'）':''}通过 search_knowledge 找到对应知识库节点，调用 save_note_or_card(mode:"note") 写回该节点笔记；若涉及两个混淆考点请用 link_knowledge 建立题目双链。\n错题摘要：${m.stem.slice(0,300)}`)
   }
   if(cmd==='pass'){
-   const r=await api('mistakes',{op:'review',id:m.id,passed:true,variantPassed:true})
-   S=r.state;kitCache=null;toast('已标记消灭归档');return rerenderMb()
+   const r=await api('mistakes',{op:'update',id:m.id,status:'mastered'})
+   S=r.state;kitCache=null;toast('已归档');return rerenderMb()
   }
   if(cmd==='reopen'){
    const r=await api('mistakes',{op:'update',id:m.id,status:'active',dueDay:S.today})
-   S=r.state;kitCache=null;toast('已重新加入待消灭队列');return rerenderMb()
+   S=r.state;kitCache=null;toast('已重新加入待回看队列');return rerenderMb()
   }
   if(cmd==='del'){
    const r=await api('mistakes',{op:'delete',id:m.id})

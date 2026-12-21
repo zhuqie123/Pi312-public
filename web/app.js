@@ -596,7 +596,7 @@ function getUiContext(){
  }
  if(view===12){
   const st=S?.mistakes?.stats||{}
-  return {canvas:'mistakes',summary:`错题本（待消灭 ${st.active||0} 题 · 高信心错 ${st.highConf||0} · 今日复测 ${st.dueToday||0}）`}
+  return {canvas:'mistakes',summary:`错题本（待回看 ${st.active||0} 题 · 高信心错 ${st.highConf||0} · 今日复测 ${st.dueToday||0}）`}
  }
  if(view===10){
   const sp=(S?.examProfile?.subjectPages||[]).find(p=>p.id===activeSubjectPage)||S?.examProfile?.subjectPages?.[0]
@@ -611,6 +611,7 @@ function getUiContext(){
   const t=item(kbId)
   return {canvas:'kb',k:kbView==='card'?kbId:undefined,summary:'知识库树（当前查看：'+(kbView==='card'&&t?t.subject+' / '+t.name:kbView)+'）'}
  }
+ if(view===2&&quizTab===7)return {canvas:'quiz',summary:'只练一步'}
  if(view===2)return {canvas:'quiz',summary:'刷题与模拟阅卷（'+['内置精练：'+S.names[k],'真题与模考题库','闭卷与模拟阅卷：'+(typeof activeExamQ!=='undefined'&&activeExamQ?activeExamQ.source+' #'+activeExamQ.qnum:(item(focusId)?.name||'')),'错题本','选择范围','筛选真题','AI 模拟题 · '+(drill?.scope||drillForm.text||item(drillForm.k)?.name||'选择范围')][quizTab]+'）'}
  return null
 }
@@ -743,7 +744,7 @@ function render(v=view){
  const curSp=v===10?((S?.examProfile?.subjectPages||[]).find(p=>p.id===activeSubjectPage)||S?.examProfile?.subjectPages?.[0]):null
  $('#workTitle').textContent=v===10?(curSp?curSp.title:'科目页'):({2:'刷题与阅卷',5:'知识库',11:'日历与规划',12:'错题本',13:'院校追踪',14:'拾页',15:'复试'})[v]||'学习区'
  if($('#workSub')){
-  const subTxt=v===2?['内置题','真题库','阅卷','错题','','','AI 模拟'][quizTab]:v===5?(activeKbVaultMeta().name+' · '+(kbView==='mindmap'?(kbSubj+' · '+kbChap):kbView==='card'?(item(kbId)?.subject||'')+' · .md':'资料导入')):v===10?(curSp?.subtitle||''):v===11?({month:'月视图',week:'周视图',day:planDate()})[window.getCalView?.()||'month']:v===12?('待消灭 '+(S?.mistakes?.stats?.active||0)+' 题'):''
+  const subTxt=v===2?['内置题','真题库','阅卷','错题','','','AI 模拟','只练一步'][quizTab]:v===5?(activeKbVaultMeta().name+' · '+(kbView==='mindmap'?(kbSubj+' · '+kbChap):kbView==='card'?(item(kbId)?.subject||'')+' · .md':'资料导入')):v===10?(curSp?.subtitle||''):v===11?({month:'月视图',week:'周视图',day:planDate()})[window.getCalView?.()||'month']:v===12?('待回看 '+(S?.mistakes?.stats?.active||0)+' 题'):''
   $('#workSub').textContent=subTxt?'· '+subTxt:''
  }
  $('#page').className='h-canvas-body canvas-view view'+v
@@ -879,6 +880,7 @@ document.onclick=async e=>{
   drillForm={track:'major',subTrack:'general',style:'inference',multi:false,useWeb:false,k:null,text:x[0],quote:x.join('。')};drill=verdict=preview=null;drillMessage='';quizTab=6;return render(2)
  }
  if(a.startsWith('dr:'))return drillAction(a)
+ if(a.startsWith('step:'))return reentryAction(a,el)
  if(a.startsWith('path:'))return pathAction(a)
 
  if(a.startsWith('mflt:')){memFilter=a.slice(5);return renderPreferences()}

@@ -198,7 +198,11 @@
             ]
           }
         })(),
-        2:{
+        2:quizTab===7?{
+          tag:'只练一步',title:reentryTask?.result?'回看你的判断':'把题目拆小一点',
+          body:reentryTask?.result?'':window.hasModelKey?.()?'想聊聊你的思路，随时问我。':'写一句你能确定的条件就可以。',
+          chips:[]
+        }:{
           tag:'刷题与模拟',
           title:'解题协同',
           body:'',
@@ -217,8 +221,8 @@
           title:'错题闭环',
           body:'',
           chips:[
-            ['高频错因复盘','请加载 error-clinic 并调用 manage_mistakes(op:"stats") 和 list，梳理我当前最顽固的错题类型并给纠偏方案。'],
-            ['按错因出变式','请读取我错题本里最顽固的错题，针对同一错因引导我用 AI 模拟题做一次迁移验收。'],
+            ['高频错因复盘','我最近重复出现的错因有哪些？挑一个说说下次怎么判断。'],
+            ['按错因出变式','请读取我错题本里重复出错的题，针对同一错因引导我用 AI 模拟题做一次迁移验收。'],
             ['写进本周目标','请结合我错题本的高频错因，把攻克这些薄弱点写进本周掌握规划。']
           ]
         },
@@ -287,6 +291,7 @@
           <div class="msg-md">${m.content ? renderMd(m.content,m) : (m.streaming && !m.loopStatus ? '<span class="typing">正在思考…</span>' : '')}</div>
           ${m.reading&&!m.reading.refs.length?'<small class="muted">本次回复没有可定位的引文</small>':''}
           ${!m.streaming && m.content ? `<div class="msg-actions">
+            ${m===chatMessages.at(-1)&&m.invite&&m.invite===S.learning.reentry?.ref&&!(view===2&&quizTab===7)?btn('一起读这道题','step:open','on'):''}
             ${m.canvas ? '<button type="button" class="link" data-open-canvas="' + esc(JSON.stringify(m.canvas)) + '">查看详情 ↗</button>' : ''}
             ${m===chatMessages.at(-1)&&m.reading?.selection?.length?`<button type="button" class="link" data-resume-reading>继续研读${m.reading.selection.some(s=>s.id.startsWith('mistake:'))?'（含错答）':''}</button>`:''}
             <button type="button" class="link" data-save-msg="${m.id || 0}">存到知识库</button>
@@ -403,8 +408,8 @@
       canvas = { view: 'mistakes' }
       const st = S.mistakes?.stats || {}
       toolLabel = '打开错题本'
-      summary = `待消灭 ${st.active || 0} 题 · 高信心错 ${st.highConf || 0}`
-      reply = `已在右侧打开 **错题本**（待消灭 **${st.active || 0}** 题，今日复测 **${st.dueToday || 0}** 题）。点击任意错题的「AI 诊断」「变式验收」或直接把错题发给我，我帮你归因并同步沉淀。`
+      summary = `待回看 ${st.active || 0} 题 · 高信心错 ${st.highConf || 0}`
+      reply = `已在右侧打开 **错题本**（待回看 **${st.active || 0}** 题，今日复测 **${st.dueToday || 0}** 题）。点击任意错题的「AI 诊断」「变式验收」或直接把错题发给我，我帮你归因并同步沉淀。`
     } else if (cmd === '/mixed') {
       canvas = { view: 'mixed' }
       toolLabel = '打开 2×2 混合设计图解'
@@ -490,13 +495,16 @@
       return
     }
 
-    if(!scoped&&!help&&!teaching&&!search&&/提示|线索|第\s*\d+\s*题|这(?:道|个)?题|怎么做|怎么选|思路|卡住|不会做|讲题|选项|解析|我选|为什么|答案|帮我做|怎么解|选[Ａ-ＦA-F]|讲一下|讲解一下|怎么判断|给我讲讲/.test(raw)&&!/模拟阅卷|批改|复盘错题/.test(raw)){
+    const stop=/别.{0,6}(?:出题|练|做题|劝|推题)|不想.{0,4}(?:做(?!错)|练|刷)|想休息|只想聊|今天到这|先停/.test(raw)
+    const elsewhere=mentionedNodes.length||/模拟阅卷|批改|复盘错题|打开|安排|制定|计划|导入|换个话题|换一题|查一下|保存|设置/.test(raw)
+    const followsStep=view===2&&quizTab===7&&/不敢|怕.{0,5}错|^我(?:觉得|认为|选|看到|想的|理解|注意到)|^因为|^所以|^是不是|^先看|条件|依据|对吗|怎么办|下一步/.test(raw)
+    if(!scoped&&!help&&!teaching&&!search&&!stop&&!elsewhere&&(followsStep||/提示|线索|第\s*\d+\s*题|这(?:道|个)?题|怎么做|怎么选|思路|卡住|不敢做|怕做错|怕再错|怕又错|无从下手|不知.{0,4}下手|不会做|讲题|选项|解析|我选|为什么|答案|帮我做|怎么解|选[Ａ-ＦA-F]|讲一下|讲解一下|怎么判断|给我讲讲/.test(raw))){
       help=currentExercise()
     }
     // While focused, mirror this answer beside the exercise without leaving full screen.
     let inline
-    if(help?.button&&fsPane==='canvas'){
-      const row=help.button.closest('#hint,.eq-ops,.kb-q-ops,.row,.aig-ans-bar')||help.button
+    if(help?.button&&(fsPane==='canvas'||help.ref&&matchMedia('(max-width: 680px)').matches)){
+      const row=help.button.closest('#hint,.eq-ops,.kb-q-ops,.row,.aig-ans-bar,.step-tools')||help.button
       inline=row?.nextElementSibling
       if(!inline?.matches('.inline-hint')){
         inline=document.createElement('div')
@@ -512,7 +520,7 @@
     function markHint(){
       if(!help||receivedHint)return
       receivedHint=true
-      if(initialPage===$('#page').firstElementChild)help.mark()
+      if(help.ref||initialPage===$('#page').firstElementChild)help.mark()
     }
     streaming = true
     activeRunId = 'run-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)
@@ -543,7 +551,7 @@
           model: cfg.model,
           baseUrl: cfg.baseUrl,
           mentionedKs: sendMentionKs,
-          uiContext: help ? {canvas:'quiz',hintBody:help.body} : teaching || (view===2?{...window.getUiContext(),review:currentReview()}:window.getUiContext?.()||null)
+          uiContext: help ? {canvas:'quiz',hintBody:help.body,reentryRef:help.ref} : teaching || (view===2?{...window.getUiContext(),review:currentReview()}:window.getUiContext?.()||null)
         })
       })
       if (!res.ok) throw new Error('请求失败 (' + res.status + ')')
@@ -572,6 +580,8 @@
             S.sessions = data.sessions
             $('#chatTitle').textContent = data.session.title
             renderSidebar()
+          } else if (ev === 'reentry_offer') {
+            aiMsg.invite=data.ref
           } else if (ev === 'loop_phase') {
             aiMsg.loopStatus = data.phase === 'reflecting'
               ? '正在整理学习记录…'
@@ -652,7 +662,10 @@
     } finally {
       aiMsg.streaming = false
       aiMsg.loopStatus = ''
-      if(inline)inline.textContent=aiMsg.content||'未收到提示，请重试'
+      if(inline){
+        inline.textContent=aiMsg.content||'未收到提示，请重试'
+        if(receivedHint)help.keepHint?.(aiMsg.content)
+      }
       streaming = false
       activeRunId = ''
       $('#hSendBtn').disabled = false
@@ -995,7 +1008,7 @@
   // Bridge hooks called from canvas modules (studio.js, day.js, app.js)
   window.practiceMessages=()=>chatMessages.filter(m=>m.content&&!m.streaming).slice().reverse()
   window.renderHarnessSidebar = renderSidebar
-  window.renderHarnessWelcome = () => { if (!chatMessages.length) renderMessages() }
+  window.renderHarnessWelcome = () => { if (!chatMessages.length||chatMessages.at(-1)?.invite) renderMessages() }
   window.updateBell = updateBell
   window.showAlarmBanner = showAlarmBanner
   window.jumpTaskTarget = jumpTaskTarget

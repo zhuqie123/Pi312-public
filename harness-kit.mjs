@@ -566,7 +566,7 @@ export function createAgentKit({root,dir,date,db,all,run,registry=null}){
    if(diag.errors.totalAttempts)lines.push(`内置题最近 ${diag.errors.totalAttempts} 次正确率 ${diag.errors.accuracyPct}%，高信心错 ${diag.errors.highConfWrong} 道`)
    if(diag.imported?.independent||s.learning?.dueExams)lines.push(`导入题未看解析时答对 ${diag.imported?.right||0}/${diag.imported?.independent||0} 次，到期原题 ${s.learning.dueExams||0} 道。重做正确不代表迁移通关。`)
    const stats=s.mistakes?.stats
-   if(stats?.active)lines.push(`错题本 ${stats.active} 题（高信心错 ${stats.highConf} · 顽固 ${stats.stubborn} · 今日到期 ${stats.dueToday}）`)
+   if(stats?.active)lines.push(`错题本 ${stats.active} 题（高信心错 ${stats.highConf} · 重复出错 ${stats.stubborn} · 今日到期 ${stats.dueToday}）`)
   }
   if((review||uiContext?.canvas==='brain')&&ep?.interactive?.includes('brain')&&diag.errors.weakBrains.length){
    lines.push('薄弱脑区 '+diag.errors.weakBrains.join('、'))

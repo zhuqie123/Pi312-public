@@ -29,17 +29,20 @@ function nextStep(){
      '<div class="row" style="gap:8px">'+btn('导入教材','path:importNow','primary')+btn('晚点再导','path:importLater','secondary')+'</div></div>'+
     '</section>'
   : ''
- const primaryLabel=({plan:'排今日',recall:'去抽背',slot:'继续日程',drill:'重做模拟',retry:'刷错题'})[n.type]||'开始'
+ const smallStep=n.type==='reentry'
+ const primaryLabel=({reentry:'先读题',plan:'排今日',recall:'去抽背',slot:'继续日程',drill:'重做模拟',retry:'刷错题'})[n.type]||'开始'
+ const setup=needConfirm&&window.renderExamSlotsFormHtml?window.renderExamSlotsFormHtml('home'):importGuideHtml
  return '<div class="today-hub">'+
-  (needConfirm&&window.renderExamSlotsFormHtml?window.renderExamSlotsFormHtml('home'):importGuideHtml)+
+  (smallStep?'':setup)+
   '<section class="today-card">'+
    '<div class="today-kicker"><span class="today-date">'+esc(S.today)+' · '+weekdayName(S.today)+'</span><div class="row" style="gap:6px">'+(exam?'<span class="today-countdown">'+(examLeft>=0?'距考日 '+examLeft+' 天':'已过')+'</span>':upcoming?'<span class="today-countdown">'+(upcoming.type==='stage'?'阶段考':'月考')+' '+esc(upcoming.date)+'</span>':'')+'<button type="button" class="today-badge" data-do="path:exam">'+esc(shortExam)+' · 改科目</button></div></div>'+
    '<h1>'+esc(n.label)+'</h1>'+
-   '<p class="today-reason">'+esc(recal.needsRecalibration?recal.reason:curMonthPlan?('本月 '+curMonthPlan.phase+' · 已掌握 '+monthMastered+'/'+monthTotal):n.reason)+'</p>'+
+   '<p class="today-reason">'+esc(smallStep?n.reason:recal.needsRecalibration?recal.reason:curMonthPlan?('本月 '+curMonthPlan.phase+' · 已掌握 '+monthMastered+'/'+monthTotal):n.reason)+'</p>'+
    '<div class="today-cta-row">'+
     btn(primaryLabel,'path:next','primary')+
-    (l.reading?.length?readButton('focus:'+l.reading[0].k,'研读薄弱点','secondary'):'')+
-    (recal.needsRecalibration?'<button type="button" class="secondary" data-day="rmPiAdjust">校准本月</button>':n.type==='plan'?'<button type="button" class="secondary" data-starter="0">学情摸底</button>':btn('日历','path:plan','secondary'))+
+    (smallStep?btn('直接作答','step:direct','secondary')+btn('今天先放下','step:skip','link'):
+     l.reading?.length?readButton('focus:'+l.reading[0].k,'研读薄弱点','secondary'):'')+
+    (smallStep?'':recal.needsRecalibration?'<button type="button" class="secondary" data-day="rmPiAdjust">校准本月</button>':n.type==='plan'?'<button type="button" class="secondary" data-starter="0">学情摸底</button>':btn('日历','path:plan','secondary'))+
    '</div>'+
    '<div class="today-metrics">'+
     '<button type="button" class="today-metric" data-day="openDay:'+S.today+'"><small>今日日程</small><b>'+(totalSlots?doneSlots+'<em> / '+totalSlots+'</em>':'<span>待排</span>')+'</b></button>'+
@@ -47,6 +50,7 @@ function nextStep(){
     '<button type="button" class="today-metric" data-canvas="mistakes"><small>错题本</small><b>'+(S.mistakes?.stats?.active??retryTotal)+'<em>题</em></b></button>'+
    '</div>'+
   '</section>'+
+  (smallStep?setup:'')+
   (pages.length?'<section class="today-week-wrap"><div class="today-week-head"><small>科目页</small><button type="button" class="link" data-do="path:exam">改科目</button></div><div class="subj-page-strip">'+pages.map(p=>`<button type="button" class="subj-page-card" data-canvas="subject:${esc(p.id)}"><b>${esc(p.title)}</b><small>${esc(p.subtitle)}</small></button>`).join('')+'</div></section>':'')+
   '<section class="today-week-wrap"><div class="today-week-head"><small>本周节奏</small><button type="button" class="link" data-do="path:week">周视图 →</button></div>'+weekStrip()+'</section>'+
   '<div class="today-prompts">'+
@@ -101,6 +105,7 @@ function pathAction(a){
   const firstDue=S.learning.dueKs[0]
   return firstDue!=null?openCanvasDirective({view:'kb',k:firstDue}):openCanvasDirective({view:'kb'})
  }
+ if(a==='path:next'&&n.type==='reentry')return reentryAction('step:open')
  if(a==='path:next'&&n.type==='drill')return drillAction('dr:retry:'+n.id)
  if(a==='path:next'&&n.type==='recall')return begin(n.k)
  if(a==='path:next'&&n.type==='slot')return launchSlot(n.slot)
