@@ -46,6 +46,8 @@ PYWAIT
   fi
   grep -q '继续阅读' "$RUNNER_TEMP/device.xml" && break
 done
+# Accessibility nodes can be ready before WebView finishes drawing the artwork.
+sleep 2
 adb exec-out screencap -p > "$RUNNER_TEMP/Android.png"
 adb logcat -d -s AndroidRuntime:E chromium:E | tail -25
 adb shell pidof com.zhuqie123.yanpi.preview

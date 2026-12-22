@@ -5,7 +5,7 @@
  --primary:#4b74a6;--link:#375b88;--on-primary:white;
  --paper:rgba(255,255,255,.88);--solid:#fff;--bar:#fafcff;
  --edge:rgba(86,120,162,.17);--line:rgba(75,116,166,.30);
- --tint:#eaf1fa;--hero:#edf5fc;--danger:#ae3e4b;
+ --tint:#eaf1fa;--hero:#edf5fc;--hero-end:transparent;--danger:#ae3e4b;
  --shadow:0 4px 16px #17345d08;--raised:0 4px 12px #375b8833;
  --wash:
   radial-gradient(ellipse 76% 58% at 8% 6%,#d0e4faad,transparent 65%),
@@ -21,13 +21,12 @@
   --primary:#8ab4e8;--link:#a8caf4;--on-primary:#101c2d;
   --paper:rgba(26,36,54,.91);--solid:#1a2436;--bar:#131d2d;
   --edge:rgba(164,194,232,.17);--line:rgba(138,180,232,.34);
-  --tint:#253851;--hero:#1d3048;--danger:#ff9da5;
+  --tint:#253851;--hero:#1d3048;--hero-end:#09132270;--danger:#ff9da5;
   --shadow:0 4px 16px #0001;--raised:0 4px 15px #5082ba38;
   --wash:radial-gradient(ellipse 70% 48% at 10% 8%,#3e629443,transparent 64%),
    radial-gradient(ellipse 58% 52% at 82% 90%,#34665e29,transparent 66%),
    linear-gradient(160deg,#111824,#162030 54%,#121a27)
  }
- .hero::before{filter:brightness(.62) saturate(.82)}
 }
 @supports (backdrop-filter:blur(18px)) or (-webkit-backdrop-filter:blur(18px)){
  :root{--bar:rgba(250,252,255,.78)}
@@ -51,22 +50,19 @@ button:active,a:active{opacity:.78}
 .soft{background:var(--paper);border:1px solid var(--line);color:var(--link)}
 .link{color:var(--link);padding:6px 4px}
 .hero{
- position:relative;isolation:isolate;overflow:hidden;
- border-radius:20px;border:1px solid var(--edge);box-shadow:var(--shadow);background:var(--hero);
+ --fade-start:36%;--fade-end:82%;
+ border-radius:20px;border:1px solid var(--edge);box-shadow:var(--shadow);
+ background:linear-gradient(90deg,var(--hero) var(--fade-start),var(--hero-end) var(--fade-end)),
+            var(--hero) url('./hills.svg') right bottom / cover no-repeat;
+ background-clip:padding-box;
  padding:clamp(18px,5.2vw,30px);min-height:clamp(186px,46vw,224px);
  display:flex;flex-direction:column;align-items:flex-start;gap:11px
-}
-.hero::before{
- content:"";position:absolute;inset:0 0 0 auto;z-index:-1;width:100%;
- background:url('./hills.svg') right bottom / cover no-repeat;
- -webkit-mask-image:linear-gradient(90deg,transparent 36%,#000 82%);
- mask-image:linear-gradient(90deg,transparent 36%,#000 82%)
 }
 .hero small,.hero .kicker{display:flex;align-items:center;gap:7px;color:var(--link);font-size:13px;line-height:1.5;font-weight:550}
 .hero h1{max-width:71%;font-size:clamp(21px,5.6vw,28px);text-wrap:balance;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .hero .primary{margin-top:auto}
 @media(min-width:520px){
- .hero::before{width:84%;-webkit-mask-image:linear-gradient(90deg,transparent 25%,#000 70%);mask-image:linear-gradient(90deg,transparent 25%,#000 70%)}
+ .hero{--fade-start:37%;--fade-end:75%}
  .hero h1{max-width:60%}
 }
 @media(prefers-reduced-transparency:reduce){:root{--bar:var(--solid);--paper:var(--solid)}}

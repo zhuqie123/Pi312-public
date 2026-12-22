@@ -9,7 +9,7 @@ if [[ ! -f "$sdk" || ! -x "$tools/aapt2" ]]; then
 fi
 export PATH="$tools:$PATH"
 mkdir -p "$build/res/drawable" "$build/classes" "$build/dex" out
-node mobile/build.mjs "$build/assets"
+node mobile/build.mjs "$build/assets" --android
 cp mobile/web/icon-512.png "$build/res/drawable/icon.png"
 package=com.zhuqie123.yanpi.preview
 apk="$root/out/YanPi-Android-preview.apk"

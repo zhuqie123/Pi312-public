@@ -104,7 +104,7 @@ def exercise(playwright, name):
         expect(page.locator("h1")).to_have_text("学习资料")
         for asset in ("theme.css", "hills.svg"):
             assert page.evaluate("path => fetch(path).then(r => r.ok)", asset), asset
-        assert "hills.svg" in page.locator(".hero").evaluate("e => getComputedStyle(e,'::before').backgroundImage")
+        assert "hills.svg" in page.locator(".hero").evaluate("e => getComputedStyle(e).backgroundImage")
         click("interview")
         expect(page.locator("#draft")).to_have_value("我对学习与记忆感兴趣")
         screenshot("interview")

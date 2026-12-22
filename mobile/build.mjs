@@ -9,6 +9,12 @@ if (bank.length !== 20 || !bank.every(q => q.text && q.points.length && q.second
 cpSync(join(root, 'web'), dest, {recursive:true})
 // Keep the existing asset URL for cached clients and the download page.
 cpSync(join(root,'../web/summit.svg'), join(dest,'hills.svg'))
+// Render the landscape with the first offline frame in Android's embedded WebView.
+if (process.argv.includes('--android')) {
+  const sheet = join(dest, 'theme.css')
+  const art = readFileSync(join(dest, 'hills.svg')).toString('base64')
+  writeFileSync(sheet, readFileSync(sheet, 'utf8').replace('./hills.svg', 'data:image/svg+xml;base64,' + art))
+}
 const {version:appVersion} = JSON.parse(readFileSync(join(root,'../package.json')))
 writeFileSync(join(dest,'bank.js'), 'const yanPiVersion = '+JSON.stringify(appVersion)+', bank = '+JSON.stringify(bank))
 cpSync(join(root,'../web/release.js'), join(dest,'release.js'))
