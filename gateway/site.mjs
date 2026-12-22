@@ -3,7 +3,7 @@ import { join,extname } from 'node:path'
 
 const publicPaths = [
   'index.html','app.js','app.webmanifest','bank.js','hills.svg','reader.js',
-  'icon-180.png','icon-192.png','icon-512.png','release.js','style.css','sw.js','version.js',
+  'icon-180.png','icon-192.png','icon-512.png','release.js','style.css','theme.css','sw.js','version.js',
   'account/index.html','account/account.js','account/ui.js','account/console.css',
   'download/index.html','download/site.css','download/site.js'
 ]

@@ -16,8 +16,8 @@ function practice(questions){
 function interview(){
  const s=store.session
  if(!s){
-   main.innerHTML=`<section class="hero"><small>复试练习 · 3 题</small><h1>模拟一场面试</h1>
-   ${btn('mock','开始模拟 '+icon('arrow'),'')}</section>
+   main.innerHTML=`<section class="hero"><small>${icon('interview')}模拟面试 · 3 题</small><h1>来一场复试模拟</h1>
+   ${btn('mock','开始模拟 '+icon('arrow'),'primary')}</section>
    <label for="major">报考方向</label><input id="major" maxlength="60" value="${clean(store.direction)}" placeholder="例如，应用心理学">
    <div class="row"><h2>分项练习</h2>${btn('custom','自拟题','link')}</div>
    <div class="stack">${groups.map((g,i)=>btn('group',`<span class="cover">0${i+1}</span><span>${clean(g)}<small>${bank.filter(q=>q.group===g).length} 题</small></span>${icon('next')}`,'tile',i)).join('')}</div>

@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f8f7f2">
+<meta name="theme-color" content="#f6f8fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131a26" media="(prefers-color-scheme: dark)">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>研pi · 下载与更新</title>
 <link rel="icon" href="../icon-192.png">
+<link rel="stylesheet" href="../theme.css">
 <link rel="stylesheet" href="./site.css">
 </head>
 <body>
@@ -17,13 +19,13 @@
  <p class="kicker">研pi · 下载中心</p>
  <h1>把书架带在身边</h1>
  <p>读一段资料，做一张复习卡，<br>再练一道复试题。</p>
- <a class="start" href="../">打开网页版　→</a>
+ <a class="primary" href="../">打开网页版　→</a>
 </section>
 <section class="web">
  <h2>添加到主屏幕</h2>
  <p>iPhone 或 iPad 用 Safari 打开研pi，点「分享」再选「添加到主屏幕」。Android 可以在 Chrome 菜单里安装。首次请联网打开，等离线资源就绪再使用。</p>
 </section>
-<div class="row"><h2>应用安装包</h2><button id="check" type="button">检查更新</button></div>
+<div class="row"><h2>应用安装包</h2><button id="check" class="soft" type="button">检查更新</button></div>
 <p id="status" role="status">正在查询正式版本…</p>
 <ul id="platforms"></ul>
 <p class="note">安装包来自研pi的 GitHub 发布页。换设备或更换安装渠道前，请先导出学习备份。iPhone 原生版通过 App Store 或 TestFlight 分发。</p>

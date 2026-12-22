@@ -24,7 +24,7 @@ struct MakeCard: View {
                 Section("翻面后显示原文") { Text(span.text(in: item.body) ?? "").lineSpacing(4) }
                 if let error { Text(error).foregroundStyle(.red) }
             }
-            .navigationTitle("新建复习卡").navigationBarTitleDisplayMode(.inline)
+            .studyForm().navigationTitle("新建复习卡").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -54,7 +54,7 @@ struct ReviewView: View {
                 if let current = shelf.due.first {
                     VStack(alignment: .leading, spacing: 22) {
                         Label("今天还剩 \(shelf.due.count) 张", systemImage: "rectangle.stack")
-                            .font(.subheadline).foregroundStyle(Color.pine)
+                            .font(.subheadline).foregroundStyle(Color.studyLink)
                         VStack(alignment: .leading, spacing: 24) {
                             Text(current.card.prompt).font(.title2.bold())
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -65,16 +65,16 @@ struct ReviewView: View {
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                         }
-                        .padding(24).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22))
+                        .padding(24).foregroundStyle(Color.studyInk).studyPanel(radius: 20)
                         if revealed == current.id {
                             HStack {
-                                Button("还不熟") { review(current, recalled: false) }.buttonStyle(.bordered)
+                                Button("还不熟") { review(current, recalled: false) }.buttonStyle(.bordered).buttonBorderShape(.capsule)
                                 Spacer()
-                                Button("想起来了") { review(current, recalled: true) }.buttonStyle(.borderedProminent)
+                                Button("想起来了") { review(current, recalled: true) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                             }
                         } else {
                             Button("查看原文") { revealed = current.id }
-                                .buttonStyle(.borderedProminent).frame(maxWidth: .infinity)
+                                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).frame(maxWidth: .infinity)
                         }
                     }.padding(20)
                 } else {
@@ -85,8 +85,8 @@ struct ReviewView: View {
                         .padding(.top, 60)
                 }
             }
-            .background(Color.paper)
-            .navigationTitle("复习")
+            .background(StudyBackground())
+            .studyNavigation("复习")
             .onAppear { shelf.today = Date() }
             .onChange(of: scenePhase) { _, phase in if phase == .active { shelf.today = Date() } }
         }

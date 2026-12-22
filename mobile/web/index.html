@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#f8f7f2">
+<meta name="theme-color" content="#f6f8fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#131a26" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="研pi">
 <meta name="referrer" content="no-referrer">
@@ -12,6 +13,7 @@
 <link rel="apple-touch-icon" href="./icon-180.png">
 <link rel="icon" href="./icon-192.png">
 <link rel="manifest" href="./app.webmanifest">
+<link rel="stylesheet" href="./theme.css">
 <link rel="stylesheet" href="./style.css">
 <script src="./bank.js" defer></script>
 <script src="./reader.js" defer></script>
@@ -19,7 +21,7 @@
 <script src="./app.js" defer></script>
 </head>
 <body>
-<header><button id="logo" data-go="library"><img width="33" height="33" src="./icon-180.png" alt="">研pi</button>
+<header><button id="logo" data-go="library"><svg width="26" height="26" viewBox="0 0 40 40" aria-hidden="true"><path d="M2 9Q13 9 19 17V35Q13 28 2 28ZM38 9Q27 9 21 17V35Q27 28 38 28ZM20 1Q20 8 13 8Q20 8 20 15Q20 8 27 8Q20 8 20 1Z"/></svg>研pi</button>
 <button id="install" data-go="install" hidden>安装</button><!-- hosted-account --><button id="prefs" data-go="prefs" aria-label="设置">设置</button></header>
 <p id="warning" class="danger" hidden>未能保存，请先到设置导出备份，再检查本机空间。</p><button data-go="upgrade" id="newVersion" class="banner wide" hidden>新版本已就绪，点此重新打开</button>
 <main>正在打开书架…</main>

@@ -57,9 +57,9 @@ struct InterviewView: View {
                         Section {
                             TextField("报考专业或研究方向（选填）", text: Binding(
                                 get: { model.book.focus }, set: { if $0.utf16.count <= 80 { model.book.focus = $0 } }
-                            )).submitLabel(.done)
+                            )).submitLabel(.done).listRowBackground(Color.studyPanel)
                         }
-                        Section("专项练习") {
+                        Section("分项练习") {
                             ForEach(InterviewQuestion.groups.indices, id: \.self) { i in
                                 Button { start(InterviewQuestion.groups[i]) } label: {
                                     HStack {
@@ -70,7 +70,7 @@ struct InterviewView: View {
                                 }
                             }
                             Button("自拟题", systemImage: "square.and.pencil") { customSheet = true }
-                        }
+                        }.listRowBackground(Color.studyPanel)
                     }
                     if !model.book.history.isEmpty {
                         Section("最近复盘") {
@@ -84,10 +84,11 @@ struct InterviewView: View {
                                             .font(.caption).foregroundStyle(.secondary)
                                     }
                                 }
+                                .listRowBackground(Color.studyPanel)
                                 .swipeActions(allowsFullSwipe: false) {
                                     Button("删除", role: .destructive) { removing = record }
                                     if model.book.active == nil {
-                                        Button("重练") { model.restart(record); practicing = true }.tint(.pine)
+                                        Button("重练") { model.restart(record); practicing = true }.tint(.studyBlue)
                                     }
                                 }
                             }
@@ -95,8 +96,8 @@ struct InterviewView: View {
                     }
                 }
             }
-            .navigationTitle("复试")
-            .scrollContentBackground(.hidden).background(Color.paper)
+            .studyNavigation("复试")
+            .studyForm()
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -111,7 +112,7 @@ struct InterviewView: View {
                         TextField("输入或粘贴一道复试题", text: $custom, axis: .vertical).lineLimit(4...10)
                         Text("\(custom.utf16.count) / 500").font(.caption).foregroundStyle(.secondary)
                     }
-                    .navigationTitle("自拟题").navigationBarTitleDisplayMode(.inline)
+                    .studyForm().navigationTitle("自拟题").navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button("取消") { customSheet = false } }
                         ToolbarItem(placement: .confirmationAction) {
@@ -139,21 +140,11 @@ struct InterviewView: View {
 
     private var hero: some View {
         let active = model.book.active
-        return VStack(alignment: .leading, spacing: 19) {
-            HStack {
-                Label(active == nil ? "模拟面试" : "继续练习", systemImage: "person.wave.2")
-                Spacer()
-                Text(active.map { "第 \($0.completed.count + 1) / \($0.questions.count) 题" } ?? "3 题")
-            }.font(.subheadline.weight(.medium)).foregroundStyle(Color(red: 0.96, green: 0.87, blue: 0.68))
-            Text(active?.title ?? "来一场复试模拟").font(.title2.bold())
-            HStack {
-                Text(active?.current?.text ?? "自我介绍 · 专业问答 · 英语口语").lineLimit(2).multilineTextAlignment(.leading)
-                Spacer()
-                Image(systemName: "arrow.right.circle.fill").font(.title2)
-            }.font(.subheadline)
-        }
-        .padding(22).foregroundStyle(.white)
-        .background(LinearGradient(colors: [Color(red: 0.04, green: 0.21, blue: 0.22), Color(red: 0.09, green: 0.39, blue: 0.34)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 20))
+        let progress = active.map { "继续练习 · 第 \($0.completed.count + 1) / \($0.questions.count) 题" }
+        return StudyHero(symbol: "mic", eyebrow: progress ?? "模拟面试 · 3 题",
+                         title: active?.title ?? "来一场复试模拟",
+                         detail: active?.current?.text ?? "自我介绍 · 专业问答 · 英语口语",
+                         action: active == nil ? "开始模拟" : "继续练习")
     }
 
     private func start(_ group: String) {
@@ -191,7 +182,7 @@ private struct InterviewRoom: View {
                             Text(question.followUp.isEmpty ? question.group : "追问 · " + question.group)
                             Spacer()
                             Text("第 \(session.completed.count + 1) / \(session.questions.count) 题")
-                        }.font(.subheadline).foregroundStyle(Color.pine)
+                        }.font(.subheadline).foregroundStyle(Color.studyLink)
                         ProgressView(value: Double(session.completed.count + 1), total: Double(session.questions.count))
                         Text(question.text).font(.title3.bold()).lineSpacing(5).textSelection(.enabled)
                         if let turn = session.review {
@@ -203,7 +194,7 @@ private struct InterviewRoom: View {
                 }
                 .id("\(session.id)-\(session.completed.count)-\(session.review != nil)")
                 .scrollDismissesKeyboard(.interactively)
-                .background(Color.paper).navigationTitle(session.title)
+                .background(StudyBackground()).navigationTitle(session.title)
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -238,14 +229,14 @@ private struct InterviewRoom: View {
                 get: { model.book.active?.draft ?? "" }, set: { model.book.active?.draft = $0 }
             ), axis: .vertical)
             .lineLimit(6...14).padding(14)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+            .studyPanel()
             Text("\(session.draft.utf16.count) / 2000").font(.caption).foregroundStyle(.secondary)
             Button {
                 pause()
                 do { try model.book.active?.submit(); model.save() }
                 catch { model.problem = error.localizedDescription; resume() }
             } label: { Text("完成作答").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
                 .disabled(session.draft.trimmed.isEmpty || session.draft.utf16.count > 2000)
         }
     }
@@ -269,11 +260,11 @@ private struct InterviewRoom: View {
             ))
             HStack {
                 if !turn.question.followUp.isEmpty {
-                    Button("追问一题") { advance(true) }.buttonStyle(.bordered)
+                    Button("追问一题") { advance(true) }.buttonStyle(.bordered).buttonBorderShape(.capsule)
                 }
                 Spacer()
                 Button(session.completed.count + 1 == session.questions.count ? "完成复盘" : "下一题") { advance(false) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
             }.disabled(scoring != nil)
         }
     }
@@ -332,12 +323,12 @@ private struct InterviewAnswer: View {
             }
             if let feedback = turn.feedback {
                 Divider()
-                Text("AI 点评").font(.headline).foregroundStyle(Color.pine)
+                Text("AI 点评").font(.headline).foregroundStyle(Color.studyLink)
                 Text(feedback.keep)
                 Text(feedback.improve)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+            .studyPanel()
     }
 }
 
@@ -350,15 +341,15 @@ private struct InterviewReport: View {
             VStack(alignment: .leading, spacing: 20) {
                 let count = session.completed.filter(\.retry).count
                 Text("\(session.completed.count) 题 · 共 \(session.completed.reduce(0) { $0 + $1.elapsed }) 秒 · \(count) 题待重练")
-                    .font(.headline).foregroundStyle(Color.pine)
+                    .font(.headline).foregroundStyle(Color.studyLink)
                 if canRetry {
-                    Button(count == 0 ? "再练一遍" : "只练标记题", action: restart).buttonStyle(.borderedProminent)
+                    Button(count == 0 ? "再练一遍" : "只练标记题", action: restart).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                 }
                 ForEach(session.completed) { turn in
                     Text((turn.retry ? "★ " : "") + turn.question.text).font(.headline)
                     InterviewAnswer(turn: turn)
                 }
             }.padding(20)
-        }.background(Color.paper).navigationTitle("复试复盘").navigationBarTitleDisplayMode(.inline)
+        }.background(StudyBackground()).navigationTitle("复试复盘").navigationBarTitleDisplayMode(.inline)
     }
 }

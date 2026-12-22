@@ -102,3 +102,31 @@ dialog .stack{margin-top:16px}
 @media(max-width:1120px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.thirds{grid-template-columns:1fr}.side{width:182px;padding-inline:10px}.workspace{margin-left:182px}.panels{grid-template-columns:minmax(0,1.5fr) minmax(246px,1fr)}}
 @media(max-width:880px){.side{position:static;width:auto;display:block;padding:14px;overflow:hidden}.side .brand{padding-left:2px;font-size:21px}.side .section,.side .caption{display:none}.side nav{flex-direction:row;overflow-x:auto;margin-top:14px;gap:5px}.side button,.side a{font-size:14px;gap:6px;padding:8px 10px}.side .bottom{display:flex;position:absolute;right:9px;top:14px;padding:0}.workspace{margin:0}.panels,.columns{grid-template-columns:1fr}main{padding:22px 16px 40px}.page-head{margin-bottom:18px}h1{font-size:24px}}
 @media(max-width:560px){.page-head,.split{align-items:flex-start;flex-direction:column}.metrics,.panels,.stack,.columns,.thirds{gap:12px}.metric,.card,.box{padding:16px;border-radius:15px}.metric{padding:13px}.metric .name{font-size:13px}.metric strong{font-size:23px}.metric i{width:24px;height:24px}.metric i svg{width:16px;height:16px}.metric small,.sub,small{font-size:12px}.table-wrap{margin:12px -16px 0}.row{gap:7px}input,select,textarea{font-size:16px}.account .lead{padding:21px}.account .large{font-size:34px}.side .bottom{gap:3px}.side .bottom button,.side .bottom a{font-size:13px;padding:6px}.plot{height:142px}h2{font-size:17px}.segment button{padding:5px 7px}.axis{font-size:11px}.sub{overflow-wrap:anywhere}.page-head .row{width:100%}}
+
+/* Account pages also run standalone in the admin preview, without the app shell. */
+:root.student{
+ color-scheme:light dark;--ink:#2b3c50;--muted:#546980;--edge:#dce5f0;--pine:#375b88;
+ --warm:#f6f8fb;--mist:#eaf1fa;--panel:#fff;--blue:#4b74a6;--inverse:white
+}
+@media(prefers-color-scheme:dark){
+ :root.student{
+  --ink:#eef4fc;--muted:#b2c4da;--edge:#34445a;--pine:#a8caf4;
+  --warm:#131a26;--mist:#253851;--panel:#1a2436;--blue:#8ab4e8;--inverse:#101c2d
+ }
+}
+.student body{background:linear-gradient(155deg,var(--mist),transparent 420px) fixed}
+.student :is(.card,dialog,input,select,textarea,button){background:var(--panel)}
+.student button{min-height:44px;border-radius:24px}
+.student :is(.note,.brand i,button:hover,.soft){background:var(--mist);color:var(--pine)}
+.student :is(.primary,.primary:hover,.action,.toast){background:var(--blue);color:var(--inverse)}
+.student :focus-visible{outline-color:var(--blue)}
+.student .lead{background:linear-gradient(125deg,var(--mist),var(--panel));border:1px solid var(--edge);color:var(--ink)}
+.student .lead :is(.sub,small){color:var(--muted)}
+.student .lead .bar{background:var(--edge)}
+.student .lead .bar b,.student .point:last-child{background:var(--blue);box-shadow:none}
+.student .plot stop{stop-color:var(--blue)}
+.student .plot path[stroke-dasharray]{stroke:var(--edge)}
+.student .plot path[stroke-width]{stroke:var(--blue)}
+.student .point{border-color:var(--blue);background:var(--panel)}
+.student .point b{color:var(--panel)}
+.student .entry{border-color:var(--edge)}

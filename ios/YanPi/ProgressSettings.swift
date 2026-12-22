@@ -25,7 +25,7 @@ struct ProgressSettings: View {
                     if let problem { Text(problem).foregroundStyle(.red) }
                 }
             }
-            .navigationTitle("接力阅读").navigationBarTitleDisplayMode(.inline)
+            .studyForm().navigationTitle("接力阅读").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
             .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
                 do {

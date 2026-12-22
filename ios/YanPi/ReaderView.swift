@@ -232,7 +232,7 @@ private struct ReadingText: UIViewRepresentable {
         style.paragraphSpacing = 10
         view.attributedText = NSAttributedString(string: text, attributes: [
             .font: UIFont.preferredFont(forTextStyle: .body),
-            .paragraphStyle: style, .foregroundColor: UIColor.label
+            .paragraphStyle: style, .foregroundColor: UIColor(Color.studyInk)
         ])
         view.delegate = context.coordinator
         if let offset = initialOffset, offset > 0, offset <= text.utf16.count {
@@ -361,7 +361,7 @@ struct StudyChat: View {
                                 Spacer()
                                 Image(systemName: "arrow.up.right")
                             }.padding(14).font(.subheadline)
-                        }.background(Color.pine.opacity(0.08))
+                        }.background(Color.studyLink.opacity(0.08))
                     }
                     conversation(item)
                     if let problem {
@@ -407,7 +407,7 @@ struct StudyChat: View {
                         }
                     }
                     ForEach(turns) { turn in
-                        Text(turn.question).padding(12).background(Color.pine.opacity(0.11), in: RoundedRectangle(cornerRadius: 15))
+                        Text(turn.question).padding(12).background(Color.studyLink.opacity(0.11), in: RoundedRectangle(cornerRadius: 15))
                             .frame(maxWidth: .infinity, alignment: .trailing)
                         Text(turn.reply).lineSpacing(5).textSelection(.enabled)
                         if !turn.citations.isEmpty {
@@ -417,7 +417,7 @@ struct StudyChat: View {
                         }
                     }
                     if sending != nil {
-                        Text(pending).padding(12).background(Color.pine.opacity(0.11), in: RoundedRectangle(cornerRadius: 15))
+                        Text(pending).padding(12).background(Color.studyLink.opacity(0.11), in: RoundedRectangle(cornerRadius: 15))
                             .frame(maxWidth: .infinity, alignment: .trailing)
                         ProgressView("正在研读…")
                     }
@@ -445,7 +445,7 @@ struct StudyChat: View {
             Button("制卡") { cardSource = CardSource(passage: span, question: turn.question) }
                 .buttonStyle(.bordered)
         }
-        .padding(12).background(Color.pine.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+        .padding(12).background(Color.studyLink.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func keepDraft() {
@@ -460,7 +460,7 @@ struct StudyChat: View {
         HStack(alignment: .bottom) {
             TextField("提问或回答研pi", text: $draft, axis: .vertical)
                 .lineLimit(1...5).padding(12).disabled(sending != nil)
-                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+                .studyPanel()
             if let sending {
                 Button("停止") { sending.cancel() }.frame(minHeight: 44)
             } else {

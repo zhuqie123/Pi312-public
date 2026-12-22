@@ -3,6 +3,7 @@ package com.zhuqie123.yanpi.preview;
 import android.app.Activity;
 import android.os.Bundle;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.webkit.*;
 import android.widget.Toast;
@@ -23,12 +24,19 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onCreate(Bundle state) {
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        if (dark) setTheme(android.R.style.Theme_Material_NoActionBar);
         super.onCreate(state);
         web = new WebView(this);
         // WebView ignores padding on some Android releases. Inset its container instead.
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(0xfff8f7f2);
-        frame.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        int surface = dark ? 0xff131a26 : 0xfff6f8fb;
+        frame.setBackgroundColor(surface);
+        web.setBackgroundColor(surface);
+        getWindow().setStatusBarColor(surface);
+        getWindow().setNavigationBarColor(surface);
+        frame.setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         frame.addView(web);
         setContentView(frame);
         frame.setOnApplyWindowInsetsListener((view,insets) -> {

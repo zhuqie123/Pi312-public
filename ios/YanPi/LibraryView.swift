@@ -36,12 +36,13 @@ struct LibraryView: View {
                         ForEach(filtered) { item in
                             NavigationLink(value: item.id) {
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Text(item.title).font(.headline).lineLimit(2)
+                                    Text(item.title).font(.headline).foregroundStyle(Color.studyInk).lineLimit(2)
                                     Text(String(item.body.prefix(180)).trimmed).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                                     Text("\(item.source)   ·   \(item.cards.count) 张复习卡")
-                                        .font(.caption).foregroundStyle(Color.pine)
+                                        .font(.caption).foregroundStyle(Color.studyLink)
                                 }.padding(.vertical, 7)
                             }
+                            .listRowBackground(Color.studyPanel)
                             .swipeActions(allowsFullSwipe: false) {
                                 Button("删除", role: .destructive) { removing = item }
                             }
@@ -49,8 +50,7 @@ struct LibraryView: View {
                     }
                 }
             }
-            .background(Color.paper)
-            .scrollContentBackground(.hidden)
+            .studyForm()
             .overlay {
                 if loading {
                     ProgressView("正在读取资料…").padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
@@ -63,7 +63,7 @@ struct LibraryView: View {
                 }
             }
             .searchable(text: $search, prompt: "查找标题或正文")
-            .navigationTitle("拾页")
+            .studyNavigation("拾页")
             .navigationDestination(for: UUID.self) { id in ReaderView(id: id) }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -103,36 +103,20 @@ struct LibraryView: View {
 
 private struct Cover: View {
     let item: Article
+
+    private var caption: String {
+        var parts = [item.turns.isEmpty && item.bookmark == nil && item.readingOffset == nil ? "最近阅读" : "接着读"]
+        if let offset = item.readingOffset, offset > 0 {
+            parts.append("\(min(99, offset * 100 / max(1, item.body.utf16.count)))%")
+        } else if !item.turns.isEmpty {
+            parts.append("\(item.turns.count) 轮问答")
+        }
+        if item.drafts?.isEmpty == false { parts.append("有草稿") }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Label(item.turns.isEmpty && item.bookmark == nil && item.readingOffset == nil ? "最近阅读" : "继续研读", systemImage: "bookmark.fill")
-                .font(.subheadline.weight(.medium)).foregroundStyle(Color(red: 0.95, green: 0.84, blue: 0.61))
-            Text(item.title).font(.system(.title2, design: .serif, weight: .semibold)).lineLimit(3)
-            HStack {
-                if let offset = item.readingOffset, offset > 0 {
-                    Text("读到约 \(min(99, offset * 100 / max(1, item.body.utf16.count)))%")
-                } else {
-                    Text(item.turns.isEmpty ? "开始阅读" : "\(item.turns.count) 轮问答")
-                }
-                if item.drafts?.isEmpty == false { Text("有草稿") }
-                Spacer()
-                Image(systemName: "arrow.up.right")
-            }.font(.subheadline)
-        }
-        .padding(22).foregroundStyle(.white)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack(alignment: .bottomTrailing) {
-                LinearGradient(colors: [Color(red: 0.04, green: 0.22, blue: 0.22), Color(red: 0.09, green: 0.37, blue: 0.34)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                ForEach(0..<6) { n in
-                    RoundedRectangle(cornerRadius: 22)
-                        .stroke(.white.opacity(0.10), lineWidth: 1)
-                        .frame(width: 122, height: 160)
-                        .rotationEffect(.degrees(Double(n * 7) + 22))
-                        .offset(x: CGFloat(42 - n * 7), y: 62)
-                }
-            }.clipShape(RoundedRectangle(cornerRadius: 20))
-        }
+        StudyHero(symbol: "book", eyebrow: caption, title: item.title, detail: nil, action: "继续阅读")
     }
 }
 
@@ -151,7 +135,7 @@ private struct NewExcerpt: View {
                 Section("正文") { TextEditor(text: $text).frame(minHeight: 240) }
                 if let error { Text(error).foregroundStyle(.red) }
             }
-            .navigationTitle("新建摘录").navigationBarTitleDisplayMode(.inline)
+            .studyForm().navigationTitle("新建摘录").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

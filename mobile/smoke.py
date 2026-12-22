@@ -23,7 +23,7 @@ def exercise(playwright, name):
     http = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     Thread(target=http.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{http.server_port}/"
-    browser = getattr(playwright,name).launch()
+    browser = getattr(playwright,name).launch(executable_path=os.environ.get("CHROMIUM_PATH") if name == "chromium" else None)
     context = browser.new_context(viewport={"width":375,"height":812},is_mobile=True,has_touch=True,
                                   locale="zh-CN",device_scale_factor=2)
     page = context.new_page()
@@ -40,6 +40,13 @@ def exercise(playwright, name):
         expect(page.locator("h1")).to_contain_text("负强化")
         page.evaluate("navigator.serviceWorker.ready.then(()=>true)")
         screenshot("shelf")
+        page.set_viewport_size({"width":320,"height":640})
+        page.emulate_media(color_scheme="dark")
+        expect(page.locator(".hero .primary")).to_be_visible()
+        expect(page.locator("nav [aria-current=page]")).to_have_text("拾页")
+        screenshot("narrow-dark")
+        page.emulate_media(color_scheme="light")
+        page.set_viewport_size({"width":375,"height":812})
         # A private, deterministic gateway stub. No student credential or paid API is used.
         fake_key = "yp_" + "A"*43
         # Exercise the UI independent of WebKit's preflight interception.
@@ -95,6 +102,9 @@ def exercise(playwright, name):
         page.goto(url+"index.html")
         page.goto(url)
         expect(page.locator("h1")).to_have_text("学习资料")
+        for asset in ("theme.css", "hills.svg"):
+            assert page.evaluate("path => fetch(path).then(r => r.ok)", asset), asset
+        assert "hills.svg" in page.locator(".hero").evaluate("e => getComputedStyle(e,'::before').backgroundImage")
         click("interview")
         expect(page.locator("#draft")).to_have_value("我对学习与记忆感兴趣")
         screenshot("interview")

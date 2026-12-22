@@ -81,13 +81,13 @@ function display(){
 const due=()=>store.cards.filter(c=>c.due<=now()).sort((a,b)=>a.due-b.due)
 function library(){
  const doc=store.docs[0],n=due().length
- main.innerHTML=`<div class="stack"><section class="hero"><small>${doc?'接着读  ·  '+Math.round(100*doc.progress)+'%':'拾页'}</small>
+ main.innerHTML=`<div class="stack"><section class="hero"><small>${icon('library')}${doc?(doc.progress?'接着读 · '+Math.round(100*doc.progress)+'%':'最近阅读'):'拾页'}</small>
  <h1>${doc?clean(doc.title):'从一段文字开始'}</h1>
- ${doc?btn('read','继续阅读 '+icon('arrow'),'',doc.id):btn('add','添加资料','')}</section>
+ ${doc?btn('read','继续阅读 '+icon('arrow'),'primary',doc.id):btn('add','添加资料','primary')}</section>
  ${n?btn('cards',icon('cards')+`今天还有 ${n} 张卡片待复习`+icon('next'),'banner'):''}
  ${store.session?btn('interview',icon('interview')+'继续上次复试练习'+icon('next'),'banner'):''}</div>
  <div class="row"><h2>我的书架 <small>${store.docs.length}</small></h2>${btn('add',icon('add')+'添加资料','link')}</div>
- <div class="stack">${store.docs.map(d=>btn('read',`<span class="cover">${icon('library')}</span><span><b>${clean(d.title)}</b><small>${clean(d.source)} · ${d.body.length} 字 · ${Math.round(d.progress*100)}%</small></span>${icon('next')}`,'tile',d.id)).join('')}</div>`
+ <div class="stack">${store.docs.map(d=>btn('read',`<span class="cover">${icon('library')}</span><span><b>${clean(d.title)}</b><small>${clean(d.source)} · ${d.body.length} 字${d.progress?' · '+Math.round(d.progress*100)+'%':''}</small></span>${icon('next')}`,'tile',d.id)).join('')}</div>`
 }
 function importDoc(title,body,source){
  body=body.replace(/\r\n/g,'\n').trim()
@@ -129,8 +129,8 @@ function openDoc(id){
 }
 function reader(){
  main.innerHTML=`<div class="row">${btn('library',icon('back')+'书架','link')}${btn('deleteDoc','移除','danger')}</div>
- <h1>${clean(reading.title)}</h1><p class="sub">${clean(reading.source)} · 长按选一段，就能提问或制卡</p><article>${clean(reading.body)}</article>
- <p class="sub">全文完 · ${reading.body.length} 字</p>`
+ <section class="box reader"><h1>${clean(reading.title)}</h1><p class="sub">${clean(reading.source)} · 长按选一段，就能提问或制卡</p><article>${clean(reading.body)}</article>
+ <p class="sub">全文完 · ${reading.body.length} 字</p></section>`
  $('nav').innerHTML=btn('library',icon('library')+'书架','')+btn('card',icon('cards')+'制卡','')+btn('ask',icon('interview')+'提问','')
 }
 document.addEventListener('selectionchange',()=>{

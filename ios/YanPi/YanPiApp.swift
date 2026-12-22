@@ -10,33 +10,20 @@ struct YanPiApp: App {
         WindowGroup {
             TabView(selection: $lastTab) {
                 LibraryView()
-                    .tabItem { Label("拾页", systemImage: "books.vertical") }.tag("library")
+                    .tabItem { Label("拾页", systemImage: "book") }.tag("library")
                 ReviewView()
                     .tabItem { Label("复习", systemImage: "rectangle.stack") }
                     .badge(shelf.due.count).tag("review")
                 InterviewView()
-                    .tabItem { Label("复试", systemImage: "person.wave.2") }.tag("interview")
+                    .tabItem { Label("复试", systemImage: "mic") }.tag("interview")
             }
-            .tint(.pine)
+            .tint(.studyBlue)
             .environmentObject(shelf)
             .alert("本机资料", isPresented: Binding(get: { shelf.warning != nil }, set: { if !$0 { shelf.warning = nil } })) {
                 Button("知道了") { shelf.warning = nil }
             } message: { Text(shelf.warning ?? "") }
         }
     }
-}
-
-extension Color {
-    static let pine = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark
-        ? UIColor(red: 0.46, green: 0.85, blue: 0.75, alpha: 1)
-        : UIColor(red: 0.05, green: 0.36, blue: 0.33, alpha: 1)
-    })
-    static let paper = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark
-        ? UIColor.secondarySystemBackground
-        : UIColor(red: 0.975, green: 0.972, blue: 0.95, alpha: 1)
-    })
 }
 
 struct DueCard: Identifiable {
@@ -180,7 +167,7 @@ struct SettingsView: View {
             }
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .navigationTitle("模型设置")
+            .studyForm().navigationTitle("模型设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
