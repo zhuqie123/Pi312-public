@@ -1,5 +1,6 @@
-import {esc,number,time,percent,icon,brand,button,pill,flag,empty,chart,shell,modal,toast,actions,request} from './ui.js'
+import {esc,number,time,percent,icon,button,pill,flag,empty,chart,shell,modal,toast,actions,request} from './ui.js'
 
+const brand=`<div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M2 9Q13 9 19 17V35Q13 28 2 28ZM38 9Q27 9 21 17V35Q27 28 38 28ZM20 1Q20 8 13 8Q20 8 20 15Q20 8 27 8Q20 8 20 1Z"/></svg>研pi</div>`
 const demo=document.body.dataset.demo==='true'
 const embedded=!demo&&window.parent!==window&&location.protocol==='https:'
 const tell=(type,key)=>{if(embedded)parent.postMessage({type,key},location.origin)}

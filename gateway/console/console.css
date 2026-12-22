@@ -114,10 +114,12 @@ dialog .stack{margin-top:16px}
   --warm:#131a26;--mist:#253851;--panel:#1a2436;--blue:#8ab4e8;--inverse:#101c2d
  }
 }
-.student body{background:linear-gradient(155deg,var(--mist),transparent 420px) fixed}
+.student body{display:flow-root;min-height:100vh;background:linear-gradient(155deg,var(--mist),transparent 420px) fixed}
+.student .brand{font-size:20px;letter-spacing:.4px;gap:7px}
+.student .brand svg{width:27px;height:27px;fill:var(--blue);stroke:none}
 .student :is(.card,dialog,input,select,textarea,button){background:var(--panel)}
 .student button{min-height:44px;border-radius:24px}
-.student :is(.note,.brand i,button:hover,.soft){background:var(--mist);color:var(--pine)}
+.student :is(.note,button:hover,.soft){background:var(--mist);color:var(--pine)}
 .student :is(.primary,.primary:hover,.action,.toast){background:var(--blue);color:var(--inverse)}
 .student :focus-visible{outline-color:var(--blue)}
 .student .lead{background:linear-gradient(125deg,var(--mist),var(--panel));border:1px solid var(--edge);color:var(--ink)}
