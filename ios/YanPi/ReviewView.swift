@@ -46,22 +46,27 @@ struct MakeCard: View {
 struct ReviewView: View {
     @EnvironmentObject var shelf: Shelf
     @State private var revealed: UUID?
+    @State private var draft = ""
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 if let current = shelf.due.first {
                     VStack(alignment: .leading, spacing: 22) {
-                        Label("今天还剩 \(shelf.due.count) 张", systemImage: "rectangle.stack")
+                        Label("待抽背 \(shelf.due.count) 张", systemImage: "rectangle.stack")
                             .font(.subheadline).foregroundStyle(Color.studyLink)
                         VStack(alignment: .leading, spacing: 24) {
                             Text(current.card.prompt).font(.title2.bold())
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             if revealed == current.id {
+                                if !draft.trimmed.isEmpty { Text(draft).foregroundStyle(.secondary) }
                                 Divider()
                                 Text(current.card.passage.text(in: current.article.body) ?? "").lineSpacing(6)
                                 Label(current.article.title, systemImage: "book.closed")
                                     .font(.footnote).foregroundStyle(.secondary)
+                            } else {
+                                TextField("先说一遍，或写下关键词", text: $draft, axis: .vertical)
+                                    .lineLimit(2...5).textFieldStyle(.roundedBorder)
                             }
                         }
                         .padding(24).foregroundStyle(Color.studyInk).studyPanel(radius: 20)
@@ -71,42 +76,45 @@ struct ReviewView: View {
                                 VStack(spacing: 12) { ratings(current) }
                             }
                         } else {
-                            Button("查看原文") { revealed = current.id }
+                            Button("核对原文") { revealed = current.id }
                                 .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).frame(maxWidth: .infinity)
                         }
                     }.padding(20)
                 } else {
                     let next = shelf.items.flatMap(\.cards).map(\.due).min()
-                    ContentUnavailableView(next == nil ? "还没有复习卡" : "今天复习完了",
+                    ContentUnavailableView(next == nil ? "还没有复习卡" : "这一轮抽背完成了",
                         systemImage: next == nil ? "rectangle.stack" : "checkmark.seal",
-                        description: Text(next.map { "下次复习 · " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "在拾页划选一段正文，点「制卡」。"))
+                        description: Text(next.map { "下次抽背 · " + $0.formatted(date: .abbreviated, time: .shortened) } ?? "在拾页划选一段正文，点「制卡」。"))
                         .padding(.top, 60)
                 }
             }
             .background(StudyBackground())
-            .studyNavigation("复习")
+            .studyNavigation("闭卷抽背")
+            .onChange(of: shelf.due.first?.id) { _, _ in draft = ""; revealed = nil }
             .onAppear { shelf.today = Date() }
         }
     }
 
     @ViewBuilder private func ratings(_ current: DueCard) -> some View {
-        rating(current, recalled: false).buttonStyle(.bordered)
-        rating(current, recalled: true).buttonStyle(.borderedProminent)
+        rating(current, .again).buttonStyle(.bordered)
+        rating(current, .partial).buttonStyle(.bordered)
+        rating(current, .independent).buttonStyle(.borderedProminent)
     }
 
-    private func rating(_ current: DueCard, recalled: Bool) -> some View {
-        let days = current.card.nextInterval(recalled: recalled)
-        return Button { review(current, recalled: recalled) } label: {
+    private func rating(_ current: DueCard, _ grade: RecallRating) -> some View {
+        let days = current.card.nextInterval(grade)
+        return Button { review(current, grade) } label: {
             VStack(spacing: 3) {
-                Text(recalled ? "想起来了" : "还不熟").font(.headline)
-                Text(days == 1 ? "明天复习" : "\(days) 天后复习").font(.footnote)
+                Text(grade.rawValue).font(.subheadline.weight(.semibold))
+                Text(days == 0 ? "10 分钟后" : days == 1 ? "明天" : "\(days) 天后").font(.footnote)
             }.frame(maxWidth: .infinity, minHeight: 46)
         }.buttonBorderShape(.roundedRectangle(radius: 16))
     }
 
-    private func review(_ current: DueCard, recalled: Bool) {
+    private func review(_ current: DueCard, _ grade: RecallRating) {
         do {
-            try shelf.review(current, recalled: recalled)
+            try shelf.review(current, rating: grade)
+            draft = ""
             revealed = nil
         } catch { shelf.warning = error.localizedDescription }
     }

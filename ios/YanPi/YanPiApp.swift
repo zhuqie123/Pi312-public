@@ -13,13 +13,20 @@ struct YanPiApp: App {
                 LibraryView()
                     .tabItem { Label("拾页", systemImage: "book") }.tag("library")
                 ReviewView()
-                    .tabItem { Label("复习", systemImage: "rectangle.stack") }
+                    .tabItem { Label("抽背", systemImage: "rectangle.stack") }
                     .badge(shelf.due.count).tag("review")
                 InterviewView()
                     .tabItem { Label("复试", systemImage: "mic") }.tag("interview")
             }
             .tint(.studyBlue)
             .environmentObject(shelf)
+            .task(id: shelf.nextRetry) {
+                guard let next = shelf.nextRetry else { return }
+                do {
+                    try await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow) + 0.1))
+                    shelf.today = Date()
+                } catch { return }
+            }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in shelf.today = Date() }
             .onChange(of: scenePhase) { _, phase in if phase == .active { shelf.today = Date() } }
             .alert("本机资料", isPresented: Binding(get: { shelf.warning != nil }, set: { if !$0 { shelf.warning = nil } })) {
@@ -61,9 +68,13 @@ struct DueCard: Identifiable {
 
     func find(_ id: UUID) -> Article? { items.first { $0.id == id } }
 
-    func review(_ current: DueCard, recalled: Bool) throws {
+    var nextRetry: Date? {
+        items.flatMap(\.cards).filter { $0.retryPending == true && $0.due > today }.map(\.due).min()
+    }
+
+    func review(_ current: DueCard, rating: RecallRating) throws {
         guard let i = items.firstIndex(where: { $0.id == current.article.id }) else { return }
-        let revised = try store.review(current.id, in: items[i], recalled: recalled)
+        let revised = try store.review(current.id, in: items[i], rating: rating)
         items[i] = revised
         today = Date()
     }

@@ -145,12 +145,12 @@ final class StudyCoreTests: XCTestCase {
         let current = Article(title: "今天的阅读", body: body, updated: now, readingOffset: 7)
         try store.save(old)
         try store.save(current)
-        let revised = try store.review(card.id, in: old, recalled: true, now: now)
-        _ = try store.review(card.id, in: revised, recalled: true, now: now)
+        let revised = try store.review(card.id, in: old, rating: .independent, now: now)
+        _ = try store.review(card.id, in: revised, rating: .independent, now: now)
         let articles = try store.load().articles
         XCTAssertEqual(articles.first?.id, current.id)
         XCTAssertEqual(articles.first?.readingOffset, 7)
-        XCTAssertEqual(articles.last?.cards.first?.interval, card.nextInterval(recalled: true))
+        XCTAssertEqual(articles.last?.cards.first?.interval, card.nextInterval(.independent))
         XCTAssertEqual(articles.last?.cards.first?.interval, 7)
     }
 
@@ -160,12 +160,27 @@ final class StudyCoreTests: XCTestCase {
         let now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 31, hour: 23)))
         var card = ReviewCard(prompt: "名称", passage: span)
         for days in [1, 3, 7, 14, 30, 30] {
-            card.review(recalled: true, now: now, calendar: calendar)
+            card.review(.independent, now: now, calendar: calendar)
             XCTAssertEqual(card.interval, days)
             XCTAssertEqual(calendar.component(.hour, from: card.due), 0)
         }
-        card.review(recalled: false, now: now, calendar: calendar)
+        card.review(.partial, now: now, calendar: calendar)
         XCTAssertEqual(card.due.timeIntervalSince(now), 3600)
+        XCTAssertEqual(card.nextInterval(.independent), 1)
+    }
+
+    func testForgottenCardSurvivesRestartAndOnlyRetriesOnce() throws {
+        let now = Date(timeIntervalSince1970: 1790000000)
+        var card = ReviewCard(prompt: "条件", passage: span, interval: 14)
+        let legacy = try JSONEncoder().encode(card)
+        XCTAssertNil(try JSONDecoder().decode(ReviewCard.self, from: legacy).retryPending)
+        card.review(.again, now: now)
+        XCTAssertEqual(card.due.timeIntervalSince(now), 600)
+        var restored = try JSONDecoder().decode(ReviewCard.self, from: JSONEncoder().encode(card))
+        XCTAssertEqual(restored.nextInterval(.again), 1)
+        restored.review(.independent, now: restored.due)
+        XCTAssertEqual(restored.nextInterval(.independent), 1)
+        XCTAssertEqual(restored.interval, 0)
     }
 
     func testRequestPrivacyAndTransport() throws {

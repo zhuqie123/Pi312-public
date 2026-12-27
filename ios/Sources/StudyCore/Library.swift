@@ -35,6 +35,12 @@ struct Passage: Codable, Equatable, Hashable {
     }
 }
 
+enum RecallRating: String {
+    case again = "没想起"
+    case partial = "有点模糊"
+    case independent = "独立想起"
+}
+
 struct ReviewCard: Codable, Identifiable {
     var id = UUID()
     let prompt: String
@@ -42,13 +48,22 @@ struct ReviewCard: Codable, Identifiable {
     var due = Date()
     var interval = 0
 
-    func nextInterval(recalled: Bool) -> Int {
-        recalled ? ([1, 3, 7, 14, 30].first { $0 > interval } ?? 30) : 1
+    // Optional so cards saved before short retries were introduced still decode.
+    var retryPending: Bool?
+
+    func nextInterval(_ rating: RecallRating) -> Int {
+        if rating == .again && retryPending != true { return 0 }
+        guard rating == .independent, retryPending != true else { return 1 }
+        return [1, 3, 7, 14, 30].first { $0 > interval } ?? 30
     }
 
-    mutating func review(recalled: Bool, now: Date = Date(), calendar: Calendar = .current) {
-        interval = nextInterval(recalled: recalled)
-        due = calendar.date(byAdding: .day, value: interval, to: calendar.startOfDay(for: now)) ?? now
+    mutating func review(_ rating: RecallRating, now: Date = Date(), calendar: Calendar = .current) {
+        let days = nextInterval(rating)
+        // A same-session retry cannot advance to a longer interval.
+        interval = rating == .independent && retryPending != true ? days : 0
+        retryPending = days == 0
+        due = days == 0 ? now.addingTimeInterval(600) :
+            calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: now)) ?? now
     }
 }
 
@@ -185,12 +200,12 @@ struct ArticleStore {
     }
 
     // A review changes the card, not the student's last reading position or shelf order.
-    func review(_ id: UUID, in article: Article, recalled: Bool, now: Date = Date()) throws -> Article {
+    func review(_ id: UUID, in article: Article, rating: RecallRating, now: Date = Date()) throws -> Article {
         guard let index = article.cards.firstIndex(where: { $0.id == id }), article.cards[index].due <= now else {
             return article
         }
         var copy = article
-        copy.cards[index].review(recalled: recalled, now: now)
+        copy.cards[index].review(rating, now: now)
         try save(copy)
         return copy
     }
