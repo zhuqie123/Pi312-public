@@ -1993,3 +1993,37 @@ input,select,textarea,.choice{background:rgba(255,255,255,.62);border:1px solid 
  .step-pad textarea{font-size:16px}
  .step-tools button{min-height:40px}
 }
+
+/* Retrieval practice shares the reading and writing surface with one-step practice. */
+.rec-steps,.rec-vote>div{display:flex;gap:8px}
+.rec-steps{margin:-6px 0 4px}
+.rec-steps i{height:4px;flex:1;background:var(--edge);border-radius:2px}
+.rec-steps .current{background:var(--primary)}
+.rec-steps .complete{background:color-mix(in srgb,var(--primary) 55%,transparent)}
+.rec-why{font-size:13px;color:var(--link);margin-bottom:-10px}
+.recall ol{margin:0;padding-left:24px}
+.recall li{padding-left:6px}
+.recall li::marker{color:var(--link);font-weight:600}
+.rec-key,.rec-hint{border-radius:12px;background:var(--tint);padding:14px 16px;outline:none}
+.recall p,.rec-draft{white-space:pre-wrap;color:var(--ink)}
+.rec-draft{border-left:3px solid var(--line);padding-left:12px}
+.rec-key small,.rec-vote>small,.recap b{display:block;font-weight:550;color:var(--link);font-size:14px}
+.rec-key small,.rec-vote>small{margin:0 0 8px}
+.rec-vote{border-top:1px solid var(--edge);padding-top:14px}
+.rec-vote button{flex:1;display:grid;justify-items:center;gap:4px;white-space:normal;padding:12px 4px;border-radius:14px;font-size:15px}
+.rec-vote button small{color:inherit;font-weight:450;font-size:12px}
+.recall summary{cursor:pointer;color:var(--link)}
+.recall details p{margin-top:8px}
+.recall .step-tools button{min-height:42px}
+.recall .step-tools .link{margin-left:auto}
+.recap>div{display:flex;align-items:baseline;gap:15px;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--edge)}
+.recap b{flex:none}
+.recap span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+@container (max-width:460px){
+ #page.view2>.seg-bar{border-radius:18px;gap:2px}
+ #page.view2>.seg-bar button{font-size:13px;padding:9px 7px}
+ .recall .step-tools{gap:6px 9px}
+ .recall .step-tools :is(.primary,.secondary){padding-inline:12px}
+ .rec-vote>div{gap:5px}
+ .rec-vote button{font-size:14px}
+}

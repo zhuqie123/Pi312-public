@@ -465,7 +465,7 @@ function kbDocumentHtml(){
   '</div>'+
   '<div class="kb-doc-head"><h2 class="ob-title">'+esc(t.name)+'</h2><div class="kb-doc-ops">'+
    btn(kbMdEdit?'取消':'编辑','kbMdToggle',kbMdEdit?'on':'secondary')+
-   btn('抽背','train'+t.k,'primary')+
+   btn('抽背','rec:k'+t.k,'primary')+
    btn('测变式','kbVar:'+t.k,'on')+
    btn('按我的进度讲','piOral'+t.k,'link')+
    (!kbMdEdit&&!t.archived&&!t.demoOnly?readButton('focus:'+t.k,'研读资料','link'):'')+
@@ -605,6 +605,7 @@ function thinkingField(id){
  return '<input class="answer-reason" id="'+id+'" maxlength="500" aria-label="判断依据（选填）" placeholder="选填：你依据哪个条件做的判断？">'
 }
 function currentExercise(){
+ if(view===2&&quizTab===8)return recallExercise()
  if(view===2&&quizTab===7)return reentryExercise()
  if(view!==2)return null
  if(quizTab===0&&!done){
@@ -745,6 +746,7 @@ function mistakeCard(m){
       ${btn('明天再想','mb:soon:'+m.id,'secondary')}${btn('3 天后再看','mb:later:'+m.id,'secondary')}</div>`:''}
    </div>
    <div class="mb-ops">
+    ${active&&(linked&&!linked.archived||!linked&&m.topicK==null&&m.rightAnswer.trim())?btn('抽背','rec:'+(linked?'k'+m.topicK:'m'+m.id),'link'):''}
     ${hasKey?btn('AI 诊断','mb:diag:'+m.id,'link')+btn('变式验收','mb:var:'+m.id,'link'):''}
     ${linked?btn('查看考点','kbsel'+m.topicK,'link'):hasKey?btn('关联考点','mb:kb:'+m.id,'link'):''}
     ${active&&linked&&!linked.archived?readButton('focus:'+m.topicK+':'+m.id,'研读错因','link'):''}
@@ -800,6 +802,7 @@ function mistakeBookPage(embedded=false){
  const headBar=`<div class="ui-head">
   <div class="seg-bar" role="group" aria-label="科目">${vaults.map(([id,label])=>filter(esc(label),'vault:'+id,mbVault===id)).join('')}</div>
   <div class="row">${btn(mbAdding?'收起':'+ 录错题','mb:toggleAdd',mbAdding?'on':'secondary')}
+   ${S.learning.recall.weak&&mbDefault()?btn('错题抽背 · '+S.learning.recall.weak,'rec:weak','on'):''}
    ${window.hasModelKey?.()&&S.mistakes.stats.active?btn('AI 复盘','mb:aiReview','link'):''}</div>
  </div>`
  const kpis=`<div class="mb-kpis" role="group" aria-label="复习状态">${Object.entries(mbTabs).map(([key,label])=>

@@ -200,7 +200,9 @@
             ]
           }
         })(),
-        2:quizTab===7?{
+        2:quizTab===8?{
+          tag:'闭卷抽背',title:'用自己的话说一遍',body:'',chips:[]
+        }:quizTab===7?{
           tag:'只练一步',title:reentryTask?.result?'回看你的判断':'把题目拆小一点',
           body:reentryTask?.result?'':window.hasModelKey?.()?'想聊聊你的思路，随时问我。':'写一句你能确定的条件就可以。',
           chips:[]
@@ -484,6 +486,10 @@
 
     const search=raw.match(/^(?:请|帮我|请帮我)?(?:联网搜索|联网查一下|联网查|上网搜一下|上网搜索|网上查一下)[：: \t]*(.+)$/u)
     const scoped=view===14&&readingSelection().length
+    if(!scoped&&!mentionedNodes.length&&/^(?:请|帮我|开始|来一轮)?(?:今日|今天|错题|易错点)?抽背[！!。]?$/.test(raw)){
+      clearDraft()
+      return recallAction(/错题|易错点/.test(raw)?'rec:weak':'rec:today')
+    }
     if(scoped&&!readingHasSource())return toast('请再选一份知识点、讲义或收藏作为依据')
     if(scoped&&(search||raw.startsWith("/")||mentionedNodes.length))return toast("请先清除拾页选区，再使用搜索、指令或 @ 节点")
     if(search&&!window.hasModelKey?.()){clearDraft();return runLocalSlash('/search '+search[1])}

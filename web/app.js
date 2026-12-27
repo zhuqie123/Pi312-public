@@ -620,6 +620,7 @@ function getUiContext(){
   return {canvas:'kb',k:kbView==='card'?kbId:undefined,summary:'知识库树（当前查看：'+(kbView==='card'&&t?t.subject+' / '+t.name:kbView)+'）'}
  }
  if(view===2&&quizTab===7)return {canvas:'quiz',summary:'只练一步'}
+ if(view===2&&quizTab===8)return {canvas:'quiz',summary:'闭卷抽背'}
  if(view===2)return {canvas:'quiz',summary:'刷题与模拟阅卷（'+['内置精练：'+S.names[k],'真题与模考题库','闭卷与模拟阅卷：'+(typeof activeExamQ!=='undefined'&&activeExamQ?activeExamQ.source+' #'+activeExamQ.qnum:(item(focusId)?.name||'')),'错题本','选择范围','筛选真题','AI 模拟题 · '+(drill?.scope||drillForm.text||item(drillForm.k)?.name||'选择范围')][quizTab]+'）'}
  return null
 }
@@ -753,7 +754,7 @@ function render(v=view){
  $('#workTitle').textContent=v===10?(curSp?curSp.title:'科目页'):({2:'刷题与阅卷',5:'知识库',11:'日历与规划',12:'错题本',13:'院校追踪',14:'拾页',15:'复试'})[v]||'学习区'
  $('#readReturn').textContent='返回'+({2:'练习',5:'知识库',10:'科目',11:'日历',12:'错题本',13:'院校',14:'拾页',15:'复试'}[v]||'学习区')
  if($('#workSub')){
-  const subTxt=v===2?['内置题','真题库','阅卷','错题','','','AI 模拟','只练一步'][quizTab]:v===5?(activeKbVaultMeta().name+' · '+(kbView==='mindmap'?(kbSubj+' · '+kbChap):kbView==='card'?(item(kbId)?.subject||'')+' · .md':'资料导入')):v===10?(curSp?.subtitle||''):v===11?({month:'月视图',week:'周视图',day:planDate()})[window.getCalView?.()||'month']:v===12?('待回看 '+(S?.mistakes?.stats?.active||0)+' 题'):''
+  const subTxt=v===2?['内置题','真题库','阅卷','错题','','','AI 模拟','只练一步','闭卷抽背'][quizTab]:v===5?(activeKbVaultMeta().name+' · '+(kbView==='mindmap'?(kbSubj+' · '+kbChap):kbView==='card'?(item(kbId)?.subject||'')+' · .md':'资料导入')):v===10?(curSp?.subtitle||''):v===11?({month:'月视图',week:'周视图',day:planDate()})[window.getCalView?.()||'month']:v===12?('待回看 '+(S?.mistakes?.stats?.active||0)+' 题'):''
   $('#workSub').textContent=subTxt?'· '+subTxt:''
  }
  $('#page').className='h-canvas-body canvas-view view'+v
@@ -891,6 +892,7 @@ document.onclick=async e=>{
  }
  if(a.startsWith('dr:'))return drillAction(a)
  if(a.startsWith('step:'))return reentryAction(a,el)
+ if(a.startsWith('rec:'))return recallAction(a)
  if(a.startsWith('path:'))return pathAction(a)
 
  if(a.startsWith('mflt:')){memFilter=a.slice(5);return renderPreferences()}

@@ -463,7 +463,7 @@ function daySidePanel(day){
 
  const reviewBlock='<div class="cal-side-block"><h3><span>到期复习与复测</span><small>'+(reviews.length+dueCards.length)+' 项</small></h3>'+
   (reviews.length?reviews.map(([name,action])=>'<div class="cal-todo-row"><div><b>'+esc(name)+'</b><small>试卷/模拟复测</small></div>'+(action?btn('开始 →',action,'on'):'')+'</div>').join(''):'')+
-  (dueCards.length?dueCards.map(t=>'<div class="cal-todo-row"><div><b>'+esc(t.name)+'</b><small>'+esc(t.subject)+' · 到期</small></div>'+btn('抽背 →','train'+t.k,'on')+'</div>').join(''):'')+
+  (dueCards.length?dueCards.map(t=>'<div class="cal-todo-row"><div><b>'+esc(t.name)+'</b><small>'+esc(t.subject)+' · 到期</small></div>'+btn('抽背 →','rec:k'+t.k,'on')+'</div>').join(''):'')+
   (!reviews.length&&!dueCards.length?'<p class="muted" style="margin:0;font-size:13px">当天无积压复习。</p>':'')+
  '</div>'
 

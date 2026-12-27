@@ -19,7 +19,7 @@ function launchSlot(t,day=S.today){
  if(topics.length){
   const first=topics[0]
   if(topics.length>1)toast('从本章关联的 '+topics.length+' 个考点中，优先开始「'+first.name+'」')
-  if(t.kind==='背诵')return begin(first.k)
+  if(t.kind==='背诵')return recallAction('rec:k'+first.k)
   return openCanvasDirective({view:'kb',k:first.k})
  }
  const label=c.label.split(' / ').at(-1)
@@ -52,13 +52,9 @@ function pathAction(a){
   return window.renderHarnessWelcome?.()
  }
  if(a==='path:week')return openCanvasDirective({view:'calendar',calView:'week',day:S.today})
- if(a==='path:dueKb'){
-  const firstDue=S.learning.dueKs[0]
-  return firstDue!=null?openCanvasDirective({view:'kb',k:firstDue}):openCanvasDirective({view:'kb'})
- }
  if(a==='path:next'&&n.type==='reentry')return reentryAction('step:open')
  if(a==='path:next'&&n.type==='drill')return drillAction('dr:retry:'+n.id)
- if(a==='path:next'&&n.type==='recall')return begin(n.k)
+ if(a==='path:next'&&n.type==='recall')return recallAction('rec:k'+n.k)
  if(a==='path:next'&&n.type==='slot')return launchSlot(n.slot)
  if(a==='path:next'&&n.type==='retry')a='path:retry:'+n.id
  if(a.startsWith('path:retry:')){

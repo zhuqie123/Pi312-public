@@ -16,6 +16,7 @@ import {harness} from './harness.mjs'
 import {study,scan,calculate} from './study.mjs'
 import {qbank,importPaper} from './qbank.mjs'
 import {createMistakeBook} from './mistakes.mjs'
+import {createRecall} from './recall.mjs'
 import {createVaultSync,MISTAKE_SECTION} from './vault-sync.mjs'
 import {analyzeUploadedSources,compileNodesBatch,autoCompileFromSources} from './kb-compiler.mjs'
 import {createServer} from 'node:http'
@@ -63,6 +64,10 @@ const searchAll=query=>{
  return files.flatMap(f=>search(q,f.name).slice(0,2)).sort((a,b)=>b.score-a.score).slice(0,8)
 }
 const mistakes=createMistakeBook({db,all,run,date,getProfile:()=>profiles.get()})
+const recall=createRecall({db,all,run,date,book,mistakes,onTopic:k=>{
+ const topic=book.dashboard([]).list.find(t=>t.k===k)
+ try{vaultSync.syncNodeToDisk(topic)}catch(e){console.error('[抽背同步]',e.message)}
+}})
 const readingRoom=createReadingRoom({dir,all,date,mistakes,topics:()=>book.dashboard([]).list})
 const readingProgress=createReadingProgress({db,room:readingRoom})
 const practice=drills({readingRoom,db,all,run,date,tutor,searchAll,searchWeb,book})
@@ -141,6 +146,7 @@ function state(){
  calendar.roadmap=enriched.roadmap
  calendar.weeklyRoadmap=enriched.weeklyRoadmap
  const progress=learning.summary(desk,calendar,summary)
+ progress.recall=recall.summary(desk)
  const practiceDays=practiceWindow(date)
  practice.annotate(calendar,progress,desk,practiceDays.add)
  for(let i=events.length-1;i>=0;i--){
@@ -332,6 +338,7 @@ const api=async(req,buf)=>{
 }
 async function dispatch(url,p,exact=false){
  switch(url){
+ case '/recall':return recall.handle(p,book.dashboard([]))
  case '/reentry':return reentry.handle(p,state().learning.reentry,dispatch)
  case '/updates':return updates(p)
  case '/vault-version':return {kb:vaultSync.revision,admissions:admissions.revision}
@@ -567,8 +574,8 @@ const server=createServer(async(req,res)=>{
  if(req.headers.host!==host){res.writeHead(403);return res.end()}
  if(req.method==='GET'&&(req.url==='/vendor/three.module.js'||req.url==='/vendor/three.core.js')){
  res.setHeader('Content-Type','text/javascript;charset=utf-8');res.setHeader('Cache-Control','private, max-age=86400');return res.end(readFileSync(join(root,'node_modules/three/build',req.url.slice(8))))}
- if(req.method==='GET'&&['/','/summit.svg','/dashboard.js','/reentry.js','/path.js','/practice.js','/brain3d.js','/day.js','/studio.js','/harness.js','/app.js','/admissions.js','/interview.js','/reading.js','/style.css'].includes(req.url)){
- res.setHeader('Content-Type',({'/':'text/html','/summit.svg':'image/svg+xml','/dashboard.js':'text/javascript','/reentry.js':'text/javascript','/practice.js':'text/javascript','/path.js':'text/javascript','/brain3d.js':'text/javascript','/day.js':'text/javascript','/studio.js':'text/javascript','/harness.js':'text/javascript','/reading.js':'text/javascript','/admissions.js':'text/javascript','/interview.js':'text/javascript','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+';charset=utf-8')
+ if(req.method==='GET'&&['/','/summit.svg','/dashboard.js','/reentry.js','/recall.js','/path.js','/practice.js','/brain3d.js','/day.js','/studio.js','/harness.js','/app.js','/admissions.js','/interview.js','/reading.js','/style.css'].includes(req.url)){
+ res.setHeader('Content-Type',({'/':'text/html','/summit.svg':'image/svg+xml','/dashboard.js':'text/javascript','/reentry.js':'text/javascript','/recall.js':'text/javascript','/practice.js':'text/javascript','/path.js':'text/javascript','/brain3d.js':'text/javascript','/day.js':'text/javascript','/studio.js':'text/javascript','/harness.js':'text/javascript','/reading.js':'text/javascript','/admissions.js':'text/javascript','/interview.js':'text/javascript','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+';charset=utf-8')
  return res.end(readFileSync(join(root,'web',req.url==='/'?'index.html':req.url),'utf8').replace('__TOKEN__',secret))}
  if(req.method!=='POST'||req.headers['x-study']!==secret||req.headers.origin!=='http://'+host){res.writeHead(403);return res.end()}
  if(req.url==='/harness/stream'){

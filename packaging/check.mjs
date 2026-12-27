@@ -18,7 +18,7 @@ async function check(first){
   const html=await (await fetch(url)).text()
   const token=html.match(/name="token" content="([^"]+)"/)?.[1]
   assert(token&&token!=='__TOKEN__')
-  for(const file of ['/interview.js','/reading.js','/studio.js','/app.js','/style.css'])assert.equal((await fetch(url+file)).status,200)
+  for(const file of ['/interview.js','/reading.js','/studio.js','/recall.js','/app.js','/style.css'])assert.equal((await fetch(url+file)).status,200)
   const api=async(route,p)=>{
    const res=await fetch(url+route,{method:'POST',headers:{origin:url,'x-study':token},body:JSON.stringify(p)})
    assert(res.ok,route+' '+res.status)
@@ -31,8 +31,12 @@ async function check(first){
    const {active}=await api('/interview',{op:'start',title:'模拟面试'})
    assert.equal(active.total,3)
    await api('/interview',{op:'draft',id:active.id,step:0,answer:'draft'})
-   const {item}=await api('/mistakes',{op:'add',subject:'英语一',stem:'安装验证',cause:'审题陷阱',dueDay:'2000-01-01'})
+   const {item}=await api('/mistakes',{op:'add',subject:'英语一',stem:'安装验证',rightAnswer:'参考内容',cause:'审题陷阱',dueDay:'2000-01-01'})
    assert.equal((await browse('due')).items[0].id,item.id)
+   const {ref,version,answer}=await api('/recall',{op:'start',scope:'weak'})
+   assert.equal(answer,undefined)
+   assert.equal((await api('/recall',{op:'reveal',ref,version})).answer,'参考内容')
+   await api('/recall',{op:'rate',ref,version,rating:1})
    await api('/mistakes',{op:'update',id:item.id,dueDay:'2099-01-01'})
   }else{
    assert.equal((await api('/interview',{op:'load'})).active.draft,'draft')
@@ -42,6 +46,7 @@ async function check(first){
    assert.equal(items[0].dueDay,'2099-01-01')
    assert.equal(items[0].wrongCount,1)
    assert.equal(items[0].passStreak,0)
+   assert((await api('/recall',{op:'summary'})).retryAt>0)
   }
  }finally{
   clearTimeout(deadline)

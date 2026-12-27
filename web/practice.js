@@ -53,11 +53,13 @@ function practiceHub(){
  const isPractice=quizTab===0||quizTab===1
  const nav='<div class="seg-bar">'+
   btn('刷题','qtab'+(S.qbank?.total&&quizTab!==0?1:0),isPractice?'on':'')+
+  btn('抽背','rec:today')+
   btn('AI 模拟','qtab6',quizTab===6?'on':'')+
   btn('阅卷','qtab2',quizTab===2?'on':'')+
   btn('错题'+(retryCnt?' <small class="is-alert">'+retryCnt+'</small>':''),'qtab3',quizTab===3?'on':'')+
  '</div>'
  if(quizTab===7)return reentryPanel()
+ if(quizTab===8)return recallPanel()
  if(quizTab===6)return nav+drillPanel()
  if(isPractice){
   const eqTotal=S.qbank?.total||0

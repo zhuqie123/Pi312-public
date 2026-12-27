@@ -44,7 +44,12 @@ function todaySummary(){
  const minutes=slots.filter(x=>!x.done).reduce((n,x)=>n+x.min,0)
  const line=next?shortSnippet(next):slots.length?'今天的计划已完成':'还没安排学习任务'
  const hint=next?`下一项 · ${next.min} 分钟`:slots.length?'已完成 '+done+' 项':'打开今日日历'
- const due=S.learning.dueKs.length
+ const {due,weak,retryAt}=S.learning.recall
+ watchRecall()
+ const resume=recallRound&&!recallRound.done&&!recallRound.error&&recallRound.day===S.today
+ const label=resume?'继续抽背':'今日抽背'
+ const count=resume?'还剩 '+(recallRound.refs.length-recallRound.index)+' 个':due?
+  due+' 个'+(weak?' · 易错 '+weak+' 个':''):retryAt?recallClock(retryAt)+' 再试':'暂无到期'
  const mistakes=S.mistakes.stats.active
  const revisit=S.mistakes.stats.dueToday
  return `<div class="dash-heading"><h2>今日进度</h2>
@@ -58,7 +63,7 @@ function todaySummary(){
     ${minutes?`<small>计划还剩 ${minutes} 分钟</small>`:''}</span>${icon('next',15)}
   </button>
   <div class="dash-links">
-   <button type="button" data-do="path:dueKb">${icon('book',17)}${due?'到期考点':'知识库'}<b>${due?due+' 个':'暂无到期'}</b>${icon('next',14)}</button>
+   <button type="button" data-do="rec:today">${icon('book',17)}${label}<b>${count}</b>${icon('next',14)}</button>
    <button type="button" data-do="path:mistakes">${icon('stack',17)}错题本<b>${revisit?'今天回看 '+revisit+' 题':mistakes?mistakes+' 题待回看':'暂无待回看'}</b>${icon('next',14)}</button>
   </div>`
 }

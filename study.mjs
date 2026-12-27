@@ -69,17 +69,24 @@ export function study({db,run,all,date,names,cards,notes,bank,dir='',getProfile=
   const builtIn=names.map((name,k)=>({name,k,subject:cards[k-3]?.subject||'实验心理学',level:cards[k-3]?.level||'L'+(k+1),prompt:cards[k-3]?.recall||['如何判断因素类型？','用前后测解释混合设计。','两组变化相同意味着什么？'][k],answer:cards[k-3]?.answer||notes[k],demoOnly:!includeDemo}))
   return [...builtIn,...rows('card').map(c=>({...c,k:c.nodeK??(1000+c.id),demoOnly:false}))]
  }
- function review(k,rating,level,detail){
- const last=latest('review',k),now=new Date()
- const old=last?.card
- if(old){old.due=new Date(old.due);old.last_review=new Date(old.last_review)}
- let card=f.next(old||createEmptyCard(now),now,rating).card
- if(last?.day===date()&&rating>=3)card=old
- const due=date(Math.max(1,card.scheduled_days))
- if(last?.day===date()&&rating>=3)card.due=old.due
- const next=last?.day===date()&&rating>=3?last.due:due
- save('review',k,{rating,level,detail,card,due:next})
- return next
+ function planReview(last,rating,maxDays=Infinity){
+  const now=new Date()
+  const old=last?.card&&{...last.card,due:new Date(last.card.due),last_review:new Date(last.card.last_review)}
+  // Same-day corrections cannot lengthen a previously scheduled interval.
+  const repeat=old&&last.day===date()&&rating>=3
+  if(repeat&&old.scheduled_days<=maxDays)return {card:old,due:last.due}
+  const card=repeat?old:f.next(old||createEmptyCard(now),now,rating).card
+  if(card.scheduled_days>maxDays){
+   card.scheduled_days=maxDays
+   card.due=new Date(now)
+   card.due.setDate(card.due.getDate()+maxDays)
+  }
+  return {card,due:date(Math.max(1,card.scheduled_days))}
+ }
+ function review(k,rating,level,detail,maxDays){
+  const plan=planReview(latest('review',k),rating,maxDays)
+  save('review',k,{rating,level,detail,...plan})
+  return plan.due
  }
  function dashboard(schedule,override){
  const subjects=activeSubjects()
@@ -171,5 +178,5 @@ export function study({db,run,all,date,names,cards,notes,bank,dir='',getProfile=
  }
  return {}
  }
- return {dashboard,action,review,save,rows}
+ return {dashboard,action,review,planReview,save,rows}
 }
