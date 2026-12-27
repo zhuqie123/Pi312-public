@@ -133,6 +133,27 @@ final class StudyCoreTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: broken, encoding: .utf8), "bad")
     }
 
+    func testReviewKeepsCurrentReadingOnTopAfterRestart() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = ArticleStore(directory: dir)
+        _ = try store.load()
+        let now = Date()
+        let card = ReviewCard(prompt: "名称", passage: span, due: now, interval: 3)
+        var old = Article(title: "上周的摘录", body: body, updated: now.addingTimeInterval(-3600))
+        old.cards = [card]
+        let current = Article(title: "今天的阅读", body: body, updated: now, readingOffset: 7)
+        try store.save(old)
+        try store.save(current)
+        let revised = try store.review(card.id, in: old, recalled: true, now: now)
+        _ = try store.review(card.id, in: revised, recalled: true, now: now)
+        let articles = try store.load().articles
+        XCTAssertEqual(articles.first?.id, current.id)
+        XCTAssertEqual(articles.first?.readingOffset, 7)
+        XCTAssertEqual(articles.last?.cards.first?.interval, card.nextInterval(recalled: true))
+        XCTAssertEqual(articles.last?.cards.first?.interval, 7)
+    }
+
     func testReviewStartsOnLocalDayAndResetsWhenMissed() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))

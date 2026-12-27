@@ -3,6 +3,7 @@ import Security
 
 @main
 struct YanPiApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var shelf = Shelf()
     @AppStorage("lastTab") private var lastTab = "library"
 
@@ -19,6 +20,8 @@ struct YanPiApp: App {
             }
             .tint(.studyBlue)
             .environmentObject(shelf)
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in shelf.today = Date() }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { shelf.today = Date() } }
             .alert("本机资料", isPresented: Binding(get: { shelf.warning != nil }, set: { if !$0 { shelf.warning = nil } })) {
                 Button("知道了") { shelf.warning = nil }
             } message: { Text(shelf.warning ?? "") }
@@ -57,6 +60,13 @@ struct DueCard: Identifiable {
     }
 
     func find(_ id: UUID) -> Article? { items.first { $0.id == id } }
+
+    func review(_ current: DueCard, recalled: Bool) throws {
+        guard let i = items.firstIndex(where: { $0.id == current.article.id }) else { return }
+        let revised = try store.review(current.id, in: items[i], recalled: recalled)
+        items[i] = revised
+        today = Date()
+    }
 
     func save(_ item: Article) throws {
         var record = item

@@ -42,9 +42,12 @@ struct ReviewCard: Codable, Identifiable {
     var due = Date()
     var interval = 0
 
+    func nextInterval(recalled: Bool) -> Int {
+        recalled ? ([1, 3, 7, 14, 30].first { $0 > interval } ?? 30) : 1
+    }
+
     mutating func review(recalled: Bool, now: Date = Date(), calendar: Calendar = .current) {
-        let days = [1, 3, 7, 14, 30]
-        interval = recalled ? (days.first { $0 > interval } ?? 30) : 1
+        interval = nextInterval(recalled: recalled)
         due = calendar.date(byAdding: .day, value: interval, to: calendar.startOfDay(for: now)) ?? now
     }
 }
@@ -179,6 +182,17 @@ struct ArticleStore {
             articles.append(item)
         }
         return (articles.sorted { $0.updated > $1.updated }, unreadable)
+    }
+
+    // A review changes the card, not the student's last reading position or shelf order.
+    func review(_ id: UUID, in article: Article, recalled: Bool, now: Date = Date()) throws -> Article {
+        guard let index = article.cards.firstIndex(where: { $0.id == id }), article.cards[index].due <= now else {
+            return article
+        }
+        var copy = article
+        copy.cards[index].review(recalled: recalled, now: now)
+        try save(copy)
+        return copy
     }
 
     func save(_ article: Article) throws {

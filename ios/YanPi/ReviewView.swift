@@ -45,7 +45,6 @@ struct MakeCard: View {
 
 struct ReviewView: View {
     @EnvironmentObject var shelf: Shelf
-    @Environment(\.scenePhase) private var scenePhase
     @State private var revealed: UUID?
 
     var body: some View {
@@ -67,10 +66,9 @@ struct ReviewView: View {
                         }
                         .padding(24).foregroundStyle(Color.studyInk).studyPanel(radius: 20)
                         if revealed == current.id {
-                            HStack {
-                                Button("还不熟") { review(current, recalled: false) }.buttonStyle(.bordered).buttonBorderShape(.capsule)
-                                Spacer()
-                                Button("想起来了") { review(current, recalled: true) }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 12) { ratings(current) }
+                                VStack(spacing: 12) { ratings(current) }
                             }
                         } else {
                             Button("查看原文") { revealed = current.id }
@@ -88,17 +86,27 @@ struct ReviewView: View {
             .background(StudyBackground())
             .studyNavigation("复习")
             .onAppear { shelf.today = Date() }
-            .onChange(of: scenePhase) { _, phase in if phase == .active { shelf.today = Date() } }
         }
+    }
+
+    @ViewBuilder private func ratings(_ current: DueCard) -> some View {
+        rating(current, recalled: false).buttonStyle(.bordered)
+        rating(current, recalled: true).buttonStyle(.borderedProminent)
+    }
+
+    private func rating(_ current: DueCard, recalled: Bool) -> some View {
+        let days = current.card.nextInterval(recalled: recalled)
+        return Button { review(current, recalled: recalled) } label: {
+            VStack(spacing: 3) {
+                Text(recalled ? "想起来了" : "还不熟").font(.headline)
+                Text(days == 1 ? "明天复习" : "\(days) 天后复习").font(.footnote)
+            }.frame(maxWidth: .infinity, minHeight: 46)
+        }.buttonBorderShape(.roundedRectangle(radius: 16))
     }
 
     private func review(_ current: DueCard, recalled: Bool) {
         do {
-            try shelf.update(current.article.id) { article in
-                if let i = article.cards.firstIndex(where: { $0.id == current.id }) {
-                    article.cards[i].review(recalled: recalled)
-                }
-            }
+            try shelf.review(current, recalled: recalled)
             revealed = nil
         } catch { shelf.warning = error.localizedDescription }
     }
