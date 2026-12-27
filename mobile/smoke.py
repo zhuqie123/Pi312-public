@@ -87,6 +87,7 @@ def exercise(playwright, name):
         click("cards")
         click("flip")
         expect(page.locator("#answer")).to_contain_text("回忆和再认")
+        expect(page.locator("[data-go=known]")).to_contain_text("明天复习")
         click("known")
         click("interview")
         page.fill("#major","心理学")
@@ -128,6 +129,24 @@ def exercise(playwright, name):
         page.locator("#file").set_input_files({"name":"study.json","mimeType":"application/json",
             "buffer":json.dumps(saved).encode()})
         expect(page.locator("h1")).to_have_text("学习资料")
+        # Run the review clock in a fresh, offline page. No wall-clock sleeps.
+        page.close()
+        page = context.new_page()
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.clock.install()
+        page.goto(url)
+        click("cards")
+        expect(page.locator("main")).to_contain_text("这一轮复习完成了")
+        page.clock.fast_forward(24 * 60 * 60 * 1000 + 1000)
+        expect(page.locator("#dueCount")).to_have_text("还有 1 张待复习")
+        click("flip")
+        expect(page.locator("[data-go=known]")).to_contain_text("3 天后复习")
+        click("again")
+        page.clock.fast_forward(9 * 60 * 1000)
+        expect(page.locator("main")).to_contain_text("这一轮复习完成了")
+        page.clock.fast_forward(61 * 1000)
+        expect(page.locator("[data-go=flip]")).to_be_visible()
+        expect(page.locator("#answer")).to_be_hidden()
         assert not errors, errors
         print(name,"offline startup, Shiye, spaced review, timed mock, drafts and backup OK")
     finally:

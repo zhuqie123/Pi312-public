@@ -207,10 +207,11 @@ async function act(action,id,b){
     store.cards.unshift({id:uid(),title:reading.title,quote,front,back,due:now(),level:0})
     persist();dialog.close();resetSelection();toast('已存入复习卡片');break
   }
-  case 'flip':$('#answer').hidden=false;b.hidden=true;break
+  case 'flip':$('#answer').hidden=false;b.hidden=true;$('#answer').focus({preventScroll:true});break
   case 'again':case 'known':
-    activeCard.level=action==='known'?Math.min(5,activeCard.level+1):0
-    activeCard.due=now()+[10,1440,4320,10080,20160,43200][activeCard.level]*60000
+    if(!activeCard||id!==activeCard.id||!b.isConnected||$('#answer')?.hidden!==false)return
+    activeCard.level=action==='known'?nextLevel(activeCard):0
+    activeCard.due=now()+reviewMinutes[activeCard.level]*60000
     persist();display();break
   case 'removeCard':
     if(confirm('删除这张复习卡片？')){store.cards=store.cards.filter(c=>c.id!==id);persist();display()}

@@ -76,15 +76,49 @@ function display(){
  else if(tab==='library')library()
  else if(tab==='cards')review()
  else interview()
+ scheduleReviewRefresh()
  window.scrollTo(0,reading?Math.round((document.documentElement.scrollHeight-innerHeight)*reading.progress):0)
 }
 const due=()=>store.cards.filter(c=>c.due<=now()).sort((a,b)=>a.due-b.due)
+const reviewMinutes=[10,1440,4320,10080,20160,43200]
+const nextLevel=c=>Math.min(reviewMinutes.length-1,Math.max(0,Math.floor(c.level))+1)
+const reviewTime=ts=>new Date(ts).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
+const dueLabel=n=>n?'还有 '+n+' 张待复习':''
+let reviewTimer
+function scheduleReviewRefresh(){
+ clearTimeout(reviewTimer)
+ if(!store||reading||tab==='interview'||document.hidden||dialog.open)return
+ const time=now()
+ let next=Infinity
+ for(const card of store.cards)if(card.due>time)next=Math.min(next,card.due)
+ // Timers longer than about 24 days overflow in browsers.
+ if(Number.isFinite(next))reviewTimer=setTimeout(refreshDue,Math.min(next-time+50,2147483647))
+}
+function refreshDue(){
+ if(!store||reading||tab==='interview'||document.hidden||dialog.open)return
+ const n=due().length
+ if(tab==='library'){
+  const notice=$('#dueNotice')
+  if(notice){
+   notice.hidden=!n
+   notice.querySelector('span').textContent=dueLabel(n)
+  }
+ }else if(tab==='cards'){
+  // Never replace a card the student has already turned over.
+  if(!activeCard&&n)review()
+  else if($('#dueCount'))$('#dueCount').textContent=dueLabel(n)
+ }
+ scheduleReviewRefresh()
+}
+document.addEventListener('visibilitychange',refreshDue)
+window.addEventListener('pageshow',refreshDue)
+dialog.addEventListener('close',refreshDue)
 function library(){
  const doc=store.docs[0],n=due().length
  main.innerHTML=`<div class="stack"><section class="hero"><small>${icon('library')}${doc?(doc.progress?'接着读 · '+Math.round(100*doc.progress)+'%':'最近阅读'):'拾页'}</small>
  <h1>${doc?clean(doc.title):'从一段文字开始'}</h1>
  ${doc?btn('read','继续阅读 '+icon('arrow'),'primary',doc.id):btn('add','添加资料','primary')}</section>
- ${n?btn('cards',icon('cards')+`今天还有 ${n} 张卡片待复习`+icon('next'),'banner'):''}
+ <button id="dueNotice" class="banner" data-go="cards" ${n?'':'hidden'}>${icon('cards')}<span>${dueLabel(n)}</span>${icon('next')}</button>
  ${store.session?btn('interview',icon('interview')+'继续上次复试练习'+icon('next'),'banner'):''}</div>
  <div class="row"><h2>我的书架 <small>${store.docs.length}</small></h2>${btn('add',icon('add')+'添加资料','link')}</div>
  <div class="stack">${store.docs.map(d=>btn('read',`<span class="cover">${icon('library')}</span><span><b>${clean(d.title)}</b><small>${clean(d.source)} · ${d.body.length} 字${d.progress?' · '+Math.round(d.progress*100)+'%':''}</small></span>${icon('next')}`,'tile',d.id)).join('')}</div>`
@@ -158,13 +192,16 @@ function review(){
  const list=due()
  activeCard=list[0]
  const c=activeCard,next=store.cards.slice().sort((a,b)=>a.due-b.due)[0]
- main.innerHTML=`<div class="row"><h1>复习卡片</h1><small>待复习 ${list.length} / ${store.cards.length}</small></div>`+(c?
+ main.innerHTML=`<div class="row"><h1>复习卡片</h1><small id="dueCount" role="status">${dueLabel(list.length)}</small></div>`+(c?
  `<section class="box stack"><small>${clean(c.title)}</small><h2>${clean(c.front)}</h2>
- <div id="answer" hidden><p class="pre">${clean(c.back)}</p><blockquote>${clean(c.quote)}</blockquote>
- <div class="row">${btn('again','10 分钟后','soft grow')}${btn('known','记住了','primary grow')}</div></div>
+ <div id="answer" tabindex="-1" hidden><p class="pre">${clean(c.back)}</p><blockquote>${clean(c.quote)}</blockquote>
+ <div class="review-rating">
+  ${btn('again','还不熟<small>10 分钟后复习</small>','soft',c.id)}
+  ${btn('known','想起来了<small>'+(nextLevel(c)===1?'明天':reviewMinutes[nextLevel(c)]/1440+' 天后')+'复习</small>','primary',c.id)}
+ </div></div>
  ${btn('flip','查看答案','primary wide')}</section>`:
  `<section class="box stack"><h2>${next?'这一轮复习完成了':'把读过的内容变成问题'}</h2>
- <p class="sub">${next?'下次复习 '+new Date(next.due).toLocaleString('zh-CN'):'打开一篇资料，选中原文后点「制卡」。'}</p>${btn('library','回书架','soft')}</section>`)+
- `<div class="row"><h2>全部卡片</h2></div><div class="stack">${store.cards.map(c=>`<details class="box"><summary>${clean(c.front)}</summary><p class="pre">${clean(c.back)}</p><blockquote>${clean(c.quote)}</blockquote>
- <div class="row"><small>${date(c.due)} 复习</small>${btn('removeCard','删除卡片','danger',c.id)}</div></details>`).join('')}</div>`
+ <p class="sub">${next?'下次复习 · '+reviewTime(next.due):'打开一篇资料，选中原文后点「制卡」。'}</p>${btn('library','回书架','soft')}</section>`)+
+ (store.cards.length?`<div class="row"><h2>全部卡片 <small>${store.cards.length}</small></h2></div><div class="stack">${store.cards.map(c=>`<details class="box"><summary>${clean(c.front)}</summary><p class="pre">${clean(c.back)}</p><blockquote>${clean(c.quote)}</blockquote>
+ <div class="row"><small>${reviewTime(c.due)} 复习</small>${btn('removeCard','删除卡片','danger',c.id)}</div></details>`).join('')}</div>`:'')
 }
