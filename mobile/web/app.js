@@ -207,12 +207,21 @@ async function act(action,id,b){
     store.cards.unshift({id:uid(),title:reading.title,quote,front,back,due:now(),level:0})
     persist();dialog.close();resetSelection();toast('已存入复习卡片');break
   }
-  case 'flip':$('#answer').hidden=false;b.hidden=true;$('#answer').focus({preventScroll:true});break
-  case 'again':case 'known':
+  case 'flip':{
+    const draft=$('#recallDraft'),own=$('#ownRecall')
+    own.textContent=draft.value.trim()
+    own.hidden=!own.textContent
+    draft.hidden=true;$('#answer').hidden=false;b.hidden=true
+    $('#answer').focus({preventScroll:true});break
+  }
+  case 'again':case 'partial':case 'known':{
     if(!activeCard||id!==activeCard.id||!b.isConnected||$('#answer')?.hidden!==false)return
-    activeCard.level=action==='known'?nextLevel(activeCard):0
-    activeCard.due=now()+reviewMinutes[activeCard.level]*60000
+    const retry=action==='again'&&!activeCard.retryPending
+    activeCard.level=action==='known'&&!activeCard.retryPending?nextLevel(activeCard):0
+    activeCard.retryPending=retry
+    activeCard.due=now()+reviewMinutes[retry?0:activeCard.level||1]*60000
     persist();display();break
+  }
   case 'removeCard':
     if(confirm('删除这张复习卡片？')){store.cards=store.cards.filter(c=>c.id!==id);persist();display()}
     break

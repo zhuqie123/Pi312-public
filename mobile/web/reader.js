@@ -15,7 +15,7 @@ const btn = (action,text,cls='primary',id='') => `<button data-go="${action}" da
 const uid = () => crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)), x=>x.toString(16).padStart(2,'0')).join('')
 const now = () => Date.now()
 const date = ts => new Date(ts).toLocaleDateString('zh-CN',{month:'short',day:'numeric'})
-const navs={library:'拾页',cards:'复习',interview:'复试'}
+const navs={library:'拾页',cards:'抽背',interview:'复试'}
 const native=location.hostname==='appassets.androidplatform.net'
 let tab='library',reading,selected,activeCard,database,store,installPrompt,noticeTimer
 let tutor={url:'',model:'',key:''}
@@ -81,7 +81,7 @@ function display(){
 }
 const due=()=>store.cards.filter(c=>c.due<=now()).sort((a,b)=>a.due-b.due)
 const reviewMinutes=[10,1440,4320,10080,20160,43200]
-const nextLevel=c=>Math.min(reviewMinutes.length-1,Math.max(0,Math.floor(c.level))+1)
+const nextLevel=c=>c.retryPending?1:Math.min(reviewMinutes.length-1,Math.max(0,Math.floor(c.level))+1)
 const reviewTime=ts=>new Date(ts).toLocaleString('zh-CN',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})
 const dueLabel=n=>n?'还有 '+n+' 张待复习':''
 let reviewTimer
@@ -192,14 +192,17 @@ function review(){
  const list=due()
  activeCard=list[0]
  const c=activeCard,next=store.cards.slice().sort((a,b)=>a.due-b.due)[0]
- main.innerHTML=`<div class="row"><h1>复习卡片</h1><small id="dueCount" role="status">${dueLabel(list.length)}</small></div>`+(c?
- `<section class="box stack"><small>${clean(c.title)}</small><h2>${clean(c.front)}</h2>
- <div id="answer" tabindex="-1" hidden><p class="pre">${clean(c.back)}</p><blockquote>${clean(c.quote)}</blockquote>
+ main.innerHTML=`<div class="row"><h1>闭卷抽背</h1><small id="dueCount" role="status">${dueLabel(list.length)}</small></div>`+(c?
+ `<section class="box stack"><small>${c.retryPending?'再试一次':'先用自己的话说一遍'}</small><h2>${clean(c.front)}</h2>
+ <textarea id="recallDraft" maxlength="1000" rows="2" aria-label="回忆的关键词，选填" placeholder="也可以写下关键词（选填）"></textarea>
+ <div id="answer" tabindex="-1" hidden><p id="ownRecall" class="pre" hidden></p><small>参考原文 · ${clean(c.title)}</small>
+ ${c.back?`<p class="pre">${clean(c.back)}</p>`:''}<blockquote>${clean(c.quote)}</blockquote>
  <div class="review-rating">
-  ${btn('again','还不熟<small>10 分钟后复习</small>','soft',c.id)}
-  ${btn('known','想起来了<small>'+(nextLevel(c)===1?'明天':reviewMinutes[nextLevel(c)]/1440+' 天后')+'复习</small>','primary',c.id)}
+  ${btn('again','没想起<small>'+(c.retryPending?'明天':'10 分钟后')+'</small>','soft',c.id)}
+  ${btn('partial','有点模糊<small>明天</small>','soft',c.id)}
+  ${btn('known','独立想起<small>'+(nextLevel(c)===1?'明天':reviewMinutes[nextLevel(c)]/1440+' 天后')+'</small>','primary',c.id)}
  </div></div>
- ${btn('flip','查看答案','primary wide')}</section>`:
+ ${btn('flip','核对要点','primary wide')}</section>`:
  `<section class="box stack"><h2>${next?'这一轮复习完成了':'把读过的内容变成问题'}</h2>
  <p class="sub">${next?'下次复习 · '+reviewTime(next.due):'打开一篇资料，选中原文后点「制卡」。'}</p>${btn('library','回书架','soft')}</section>`)+
  (store.cards.length?`<div class="row"><h2>全部卡片 <small>${store.cards.length}</small></h2></div><div class="stack">${store.cards.map(c=>`<details class="box"><summary>${clean(c.front)}</summary><p class="pre">${clean(c.back)}</p><blockquote>${clean(c.quote)}</blockquote>
