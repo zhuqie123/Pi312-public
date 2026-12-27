@@ -1,7 +1,8 @@
 let requestText='',checkedSlots=[]
 let kbVault='major',kbView='mindmap',kbId=3,kbSubj='',kbChap='',kbOpen=null,kbChapOpen=new Set(),kbBrowse=true,kbMdEdit=false,kbEditVersion='',kbLinkForm=false
 let quizTab=0,wrongFilter='wrong'
-let mbVault='all',mbStatus='active',mbCause='全部',mbAdding=false,mbDraft={subject:'',sourceLabel:'',stem:'',myAnswer:'',rightAnswer:'',cause:'',highConf:false}
+const emptyMistakeDraft=(subject='')=>({subject,sourceLabel:'',stem:'',myAnswer:'',rightAnswer:'',cause:'',topicK:'',highConf:false})
+let mbVault='all',mbStatus='active',mbCause='全部',mbAdding=false,mbDraft=emptyMistakeDraft()
 let kbQuestionsCache={},kbSourceAnalysis=null,kbSourceVault='',kbAutoOnUpload=true,examBankItems=null,eqSubj='全部',eqSrc='全部',eqType='全部',eqQuery='',eqTopicK=null,eqPicks={},eqRevealed={},activeExamQ=null
 function kbVaultList(){
  const pages=S?.examProfile?.subjectPages||[]
@@ -698,38 +699,112 @@ function studioPanel(){
    '</details>')+
  '</div>'
 }
+let mbPage=1,mbFocus=null
+const mbTabs={active:'待回看',due:'今天到期',high:'高信心错',mastered:'已归档'}
+const mbCauses=['概念混淆','细节漏记','方法误用','审题陷阱']
+const mbDefault=()=>mbStatus==='active'&&mbVault==='all'&&mbCause==='全部'
+const mbDraftFields={mbSubj:'subject',mbStem:'stem',mbSrc:'sourceLabel',mbMine:'myAnswer',mbRight:'rightAnswer',mbTopicK:'topicK',mbCauseSel:'cause',mbHigh:'highConf'}
+document.addEventListener('input',({target:t})=>{
+ if(!mbAdding||!Object.hasOwn(mbDraftFields,t.id))return
+ mbDraft[mbDraftFields[t.id]]=t.type==='checkbox'?t.checked:t.value
+})
+
+function mistakeCard(m){
+ const active=m.status==='active',due=active&&m.dueDay&&m.dueDay<=S.today
+ const when=!active?'已归档':due?mbStatus==='due'?'':'今天回看':m.dueDay?relLabel(m.dueDay):'待回看'
+ const label=m.highConf?'高信心错':m.wrongCount>1?'答错 '+m.wrongCount+' 次':''
+ const options=m.options.map((o,i)=>{
+  const c='ABCDEF'[i]
+  return `<li><b>${c}</b>${esc(o.replace(new RegExp('^'+c+'[.、．]\\s*'),''))}</li>`
+ }).join('')
+ const linked=m.topicK!=null&&item(m.topicK)
+ const hasKey=window.hasModelKey?.()
+ const stem=m.stem.trim()
+ const answer=m.rightAnswer||'暂未填写'
+ return `<details class="mb-card" id="mistake-${m.id}">
+  <summary>
+   <span class="mb-meta">${esc([m.subject,m.cause].filter(Boolean).join(' · ')||'错题')}
+    ${label&&active?`<span class="mb-flag">${label}</span>`:''}
+    <span class="mb-time ${due?'mb-today':''}">${esc(when)}</span>
+   </span>
+   <span class="mb-question">${esc(stem)}</span>${icon('next',16)}
+  </summary>
+  <div class="mb-body">
+   ${options?`<ul class="mb-choices">${options}</ul>`:''}
+   ${m.sourceLabel?`<small class="mb-source">来源 · ${esc(m.sourceLabel)}</small>`:''}
+   ${active?`<div class="mb-think">
+     <input aria-label="这次的判断，选填" placeholder="先想一想，也可以写下一句判断" autocomplete="off" maxlength="500">
+     ${btn(m.rightAnswer?'核对答案':'回看记录','mb:reveal:'+m.id,'primary')}
+    </div>`:''}
+   <div class="mb-check" tabindex="-1" ${active?'hidden':''}>
+    <div class="mb-ans-grid"><div><small>上次的答案</small><b>${esc(m.myAnswer||'未记录')}</b></div><div><small>参考答案</small><b>${esc(answer)}</b></div></div>
+    ${m.reason?`<p><small>上次的判断</small> ${esc(m.reason)}</p>`:''}
+    ${m.trapNote?`<div class="mb-trap"><small>容易忽略的条件</small>${esc(m.trapNote)}</div>`:''}
+    ${m.analysis?`<details class="mb-ana"><summary>查看解析</summary>${box(m.analysis)}</details>`:''}
+    ${active?`<div class="mb-again"><small>下次回看 · 本次不计分</small>
+      ${btn('明天再想','mb:soon:'+m.id,'secondary')}${btn('3 天后再看','mb:later:'+m.id,'secondary')}</div>`:''}
+   </div>
+   <div class="mb-ops">
+    ${hasKey?btn('AI 诊断','mb:diag:'+m.id,'link')+btn('变式验收','mb:var:'+m.id,'link'):''}
+    ${linked?btn('查看考点','kbsel'+m.topicK,'link'):hasKey?btn('关联考点','mb:kb:'+m.id,'link'):''}
+    ${active&&linked&&!linked.archived?readButton('focus:'+m.topicK+':'+m.id,'研读错因','link'):''}
+    ${active?btn('归档','mb:pass:'+m.id,'link'):btn('恢复练习','mb:reopen:'+m.id,'link')}
+    ${btn('删除','mb:del:'+m.id,'link mb-delete')}
+   </div>
+  </div>
+ </details>`
+}
+
+async function loadMistakePage(){
+ const host=$('#mbList'),focus=mbFocus
+ mbFocus=null
+ if(!host)return
+ try{
+  const {items,counts,page,pages}=await api('mistakes',{op:'browse',vault:mbVault,cause:mbCause,
+   status:mbStatus,page:mbPage,focusId:focus?.id})
+  if(!host.isConnected)return
+  host.items=items
+  mbPage=page
+  for(const [key,value] of Object.entries(counts))$('[data-do="mb:st:'+key+'"] b').textContent=value
+  const reset=mbCause!=='全部'||mbVault!=='all'
+  const empty=reset?'没有符合这组筛选条件的题目。':
+   mbStatus==='due'?'今天没有到期的错题。':mbStatus==='mastered'?'还没有归档的错题。':
+   mbStatus==='high'?'没有高信心答错的题目。':S.mistakes.stats.total?'暂时没有待回看的错题。':'答错的练习会自动收在这里，也可以手动录入。'
+  const pager=pages>1?`<div class="mb-pages">${page>1?btn('上一页','mb:page:'+(page-1),'link'):''}
+   <small>第 ${page} / ${pages} 页</small>${page<pages?btn('下一页','mb:page:'+(page+1),'link'):''}</div>`:''
+  host.innerHTML=items.length?items.map(mistakeCard).join('')+pager:
+   `<div class="mb-empty"><p>${empty}</p>${reset?btn('清除筛选','mb:reset','link'):
+    mbStatus!=='active'&&counts.active?btn('查看待回看','mb:st:active','link'):''}</div>`
+  host.removeAttribute('aria-busy')
+  if(focus?.id){
+   const card=$('#mistake-'+focus.id)
+   if(card){card.open=true;card.querySelector('summary').focus()}
+  }else if(focus?.key){
+   const control=focus.key==='page'?host.querySelector('summary'):$('[data-do="mb:'+focus.key+'"]')
+   control?.focus({preventScroll:true})
+   if(focus.key==='page')host.scrollIntoView({block:'start'})
+  }
+ }catch(e){
+  if(host.isConnected){
+   host.removeAttribute('aria-busy')
+   host.innerHTML=`<div role="alert">${esc(e.message)} ${btn('重新加载','mb:reload','link')}</div>`
+  }
+ }
+}
+
 function mistakeBookPage(embedded=false){
- const mb=S?.mistakes||{items:[],stats:{active:0,mastered:0,dueToday:0,highConf:0,stubborn:0,byVault:{},byCause:[]}}
- const st=mb.stats||{}
- const pages=S?.examProfile?.subjectPages||[]
- const vaults=[['all','全部'],...(pages.length?pages.map(p=>[p.id,p.id==='major'?'专业课':p.id==='foreign'?'英语':'政治']):[['major','专业课'],['foreign','英语'],['politics','政治']])]
- const subOpts=S?.examProfile?.subjects?.length?S.examProfile.subjects:(S?.desk?.subjects||['专业课'])
- const causes=['全部','概念混淆','细节漏记','方法误用','审题陷阱']
- const filtered=(mb.items||[]).filter(m=>{
-  if(mbStatus==='due')return m.status==='active'&&m.dueDay&&m.dueDay<=S.today
-  if(mbStatus==='high')return m.status==='active'&&m.highConf
-  if(mbStatus==='active'||mbStatus==='mastered')if(m.status!==mbStatus)return false
-  if(mbVault!=='all'&&m.vault!==mbVault)return false
-  if(mbCause!=='全部'&&m.cause!==mbCause)return false
-  return true
- })
-
- const headBar='<div class="ui-head">'+
-  '<div class="seg-bar">'+vaults.map(([id,lbl])=>btn(lbl,'mb:vault:'+id,mbVault===id?'on':'')).join('')+'</div>'+
-  '<div class="row" style="gap:6px">'+
-   btn(mbAdding?'收起':'+ 录错题','mb:toggleAdd',mbAdding?'on':'primary')+
-   btn('AI 复盘','mb:aiReview','secondary')+
-  '</div>'+
- '</div>'
-
- const kpis='<div class="mb-kpis">'+
-  `<button type="button" class="mb-kpi${mbStatus==='active'?' on':''}" data-do="mb:st:active"><small>待回看</small><b>${st.active||0}</b></button>`+
-  `<button type="button" class="mb-kpi${mbStatus==='due'?' on':''}" data-do="mb:st:due"><small>今日复测</small><b>${st.dueToday||0}</b></button>`+
-  `<button type="button" class="mb-kpi${mbStatus==='high'?' on':''}" data-do="mb:st:high"><small>高信心错</small><b>${st.highConf||0}</b></button>`+
-  `<button type="button" class="mb-kpi${mbStatus==='mastered'?' on':''}" data-do="mb:st:mastered"><small>已归档</small><b>${st.mastered||0}</b></button>`+
- '</div>'
-
- const causeStrip=(st.active||0)>0?'<div class="mb-causes">'+causes.map(c=>btn(c,'mb:cause:'+c,mbCause===c?'on':'')).join('')+'</div>':''
+ const pages=S.examProfile?.subjectPages||[]
+ const vaults=[['all','全部'],...(pages.length?pages.map(p=>[p.id,p.id==='major'?'专业课':p.id==='foreign'?'外语':'政治']):[['major','专业课'],['foreign','外语'],['politics','政治']])]
+ const subOpts=S.examProfile?.subjects?.length?S.examProfile.subjects:S.desk.subjects
+ const filter=(name,cmd,selected)=>`<button type="button" data-do="mb:${esc(cmd)}" aria-pressed="${selected}" class="${selected?'on':''}">${name}</button>`
+ const headBar=`<div class="ui-head">
+  <div class="seg-bar" role="group" aria-label="科目">${vaults.map(([id,label])=>filter(esc(label),'vault:'+id,mbVault===id)).join('')}</div>
+  <div class="row">${btn(mbAdding?'收起':'+ 录错题','mb:toggleAdd',mbAdding?'on':'secondary')}
+   ${window.hasModelKey?.()&&S.mistakes.stats.active?btn('AI 复盘','mb:aiReview','link'):''}</div>
+ </div>`
+ const kpis=`<div class="mb-kpis" role="group" aria-label="复习状态">${Object.entries(mbTabs).map(([key,label])=>
+  `<button type="button" aria-pressed="${mbStatus===key}" class="mb-kpi${mbStatus===key?' on':''}" data-do="mb:st:${key}"><small>${label}</small><b>…</b></button>`).join('')}</div>`
+ const causeStrip=S.mistakes.stats.total?`<div class="mb-causes" role="group" aria-label="错因">${['全部',...mbCauses].map(c=>filter(c==='全部'?'全部错因':c,'cause:'+c,mbCause===c)).join('')}</div>`:''
 
  const addForm=mbAdding?panel('<div class="aig-form">'+
   '<div class="ui-head"><h3>录入错题</h3><label class="mb-ocr-btn"><input type="file" id="mbOcr" accept="image/*" hidden><span>拍照识别</span></label></div>'+
@@ -743,53 +818,22 @@ function mistakeBookPage(embedded=false){
    '<label>正确答案<input id="mbRight" value="'+esc(mbDraft.rightAnswer)+'" placeholder="如 C / 正确要点"></label>'+
   '</div>'+
   '<div class="aig-ctrl-grid">'+
-   '<label>关联知识节点（可选）<select id="mbTopicK"><option value="">自动匹配</option>'+options(null)+'</select></label>'+
-   '<label>错因<select id="mbCauseSel"><option value="">待 AI 诊断</option>'+['概念混淆','细节漏记','方法误用','审题陷阱'].map(c=>'<option value="'+c+'"'+(mbDraft.cause===c?' selected':'')+'>'+c+'</option>').join('')+'</select></label>'+
+   '<label>关联知识节点（可选）<select id="mbTopicK"><option value="">自动匹配</option>'+options(mbDraft.topicK?Number(mbDraft.topicK):null)+'</select></label>'+
+   '<label>错因<select id="mbCauseSel"><option value="">暂不确定</option>'+mbCauses.map(c=>'<option value="'+c+'"'+(mbDraft.cause===c?' selected':'')+'>'+c+'</option>').join('')+'</select></label>'+
   '</div>'+
   '<label class="aig-check"><input type="checkbox" id="mbHigh"'+(mbDraft.highConf?' checked':'')+'> 高信心错（当时以为肯定对）</label>'+
-  '<div class="ui-actions">'+btn('取消','mb:toggleAdd','link')+btn('保存','mb:save','primary')+'</div>'+
+  '<div class="ui-actions">'+btn('取消','mb:cancel','link')+btn('保存','mb:save','primary')+'</div>'+
  '</div>'):''
 
- const cardsHtml=filtered.length
-  ? filtered.map(m=>{
-   const badge=m.status==='mastered'?'<span class="w-badge ok">已归档</span>'
-    :m.wrongCount>=2?`<span class="w-badge high">答错过 ${m.wrongCount} 次</span>`
-    :m.highConf?'<span class="w-badge high">高信心错</span>'
-    :'<span class="w-badge err">待回看</span>'
-   const dueTag=m.status==='active'&&m.dueDay?`<small>${m.dueDay<=S.today?'今日复测':m.dueDay}</small>`:`<small>${esc(m.updatedAt)}</small>`
-   const shortStem=m.stem.replace(/\s+/g,' ').slice(0,56)+(m.stem.length>56?'…':'')
-   return '<details class="wrong-item mb-card" id="mistake-'+m.id+'">'+
-    '<summary>'+badge+
-     (m.subject?'<span class="mem-badge subj">'+esc(m.subject)+'</span>':'')+
-     (m.cause?'<span class="mem-badge reason">'+esc(m.cause)+'</span>':'')+
-     '<b>'+esc(shortStem)+'</b>'+dueTag+
-    '</summary>'+
-    '<div class="mb-body">'+
-     box(m.stem+(m.options?.length?'\n'+m.options.map((o,idx)=>'ABCD'[idx]+'. '+o).join('\n'):''))+
-     '<div class="mb-ans-grid"><div><small>我的错答</small><b>'+esc(m.myAnswer||'—')+'</b></div><div><small>正确答案</small><b>'+esc(m.rightAnswer||'—')+'</b></div></div>'+
-     (m.reason?'<p><small>当时的判断依据</small> '+esc(m.reason)+'</p>':'')+
-     (m.trapNote?'<div class="mb-trap"><small>避坑边界</small>'+esc(m.trapNote)+'</div>':'')+
-     (m.analysis?'<details class="mb-ana"><summary>解析</summary>'+box(m.analysis)+'</details>':'')+
-     '<div class="mb-ops">'+
-      btn('AI 诊断','mb:diag:'+m.id,'primary')+
-      btn('变式验收','mb:var:'+m.id,'on')+
-      (m.topicK!=null&&item(m.topicK)?btn('查看考点','kbsel'+m.topicK,'secondary'):btn('关联考点','mb:kb:'+m.id,'secondary'))+
-      (m.status==='active'?btn('归档','mb:pass:'+m.id,''):btn('恢复练习','mb:reopen:'+m.id,''))+
-      (m.status==='active'&&m.topicK!=null&&item(m.topicK)&&!item(m.topicK).archived?readButton('focus:'+m.topicK+':'+m.id,'研读错因','link'):'')+
-      btn('删','mb:del:'+m.id,'link')+
-     '</div>'+
-    '</div>'+
-   '</details>'
-  }).join('')
-  : '<p class="muted" style="padding:18px 0">暂无错题。刷题、真题、AI 模拟答错会自动收录，也可点右上角「+ 录错题」手动或拍照录入。</p>'
-
  const f=S.learning?.reentry
- const invite=f&&!mbAdding&&mbVault==='all'&&mbCause==='全部'&&mbStatus==='active'?
+ const invite=f&&!mbAdding&&mbDefault()&&mbPage===1?
   panel('<h3>'+esc(f.label)+'</h3><p>'+esc(f.reason)+'</p><div class="ui-actions">'+btn('先读题','step:open','primary')+btn('今天先放下','step:skip','link')+'</div>'):''
- return panel(headBar+kpis+causeStrip)+addForm+invite+panel(cardsHtml)+(embedded?'':examQueue())
+ return '<section class="mb-book">'+panel(headBar+kpis+causeStrip)+addForm+invite+
+  '<div id="mbList" class="panel" aria-busy="true">正在读取错题…</div>'+
+  (mbDefault()?(embedded?drillQueue():'')+examQueue():'')+'</section>'
 }
 function wrongBookPanel(){
- return mistakeBookPage(true)+examQueue()
+ return mistakeBookPage(true)
 }
 
 const slots=()=>(rubrics[template]||['明确核心概念或原理','分点展开关键步骤与机制','结合材料/例证划清边界']).map(s=>'<label class="slot-check"><input type="checkbox"> '+s+'</label>').join('')
@@ -869,23 +913,49 @@ async function studioChange(t){
 }
 async function studioClick(a,i){
  const p=S.desk.prefs
- const rerenderMb=()=>render(view===12?12:2)
+ const rerenderMb=()=>{
+  if(canvasOpen&&(view===12||view===2&&quizTab===3))render(view)
+ }
  if(a.startsWith('mb:')){
   const parts=a.split(':'),cmd=parts[1],arg=parts.slice(2).join(':')
   if(cmd==='show'){
    const {item:m}=await api('mistakes',{op:'get',id:Number(arg)})
    if(!m)return toast('这道错题已移除')
-   if(!S.mistakes.items.some(x=>x.id===m.id))S.mistakes.items.unshift(m)
-   mbStatus=m.status;mbVault='all';mbCause='全部'
-   render(12)
-   const card=$('#mistake-'+m.id)
-   if(card){card.open=true;card.scrollIntoView({block:'nearest'})}
+   mbStatus=m.status;mbVault='all';mbCause='全部';mbFocus={id:m.id}
+   return render(12)
+  }
+  if(['vault','st','cause','reset','page','reload'].includes(cmd)){
+   if(cmd==='vault')mbVault=arg
+   if(cmd==='st')mbStatus=arg
+   if(cmd==='cause')mbCause=arg
+   if(cmd==='reset'){mbVault='all';mbCause='全部'}
+   mbPage=cmd==='page'?+arg:1
+   mbFocus={key:cmd==='page'?'page':cmd==='reset'||cmd==='reload'?'st:'+mbStatus:cmd+':'+arg}
+   return rerenderMb()
+  }
+  if(cmd==='toggleAdd'||cmd==='cancel'){
+   if(cmd==='cancel')mbDraft=emptyMistakeDraft(mbDraft.subject)
+   mbAdding=!mbAdding
+   if(mbAdding&&!mbDraft.subject)mbDraft.subject=S.examProfile?.subjects?.[0]||S.desk.subjects[0]||''
+   rerenderMb()
+   if(mbAdding)$('#mbStem').focus()
+   else $('[data-do="mb:toggleAdd"]').focus()
    return
   }
-  if(cmd==='vault'){mbVault=arg;return rerenderMb()}
-  if(cmd==='st'){mbStatus=arg;return rerenderMb()}
-  if(cmd==='cause'){mbCause=arg;return rerenderMb()}
-  if(cmd==='toggleAdd'){mbAdding=!mbAdding;if(mbAdding&&!mbDraft.subject)mbDraft.subject=S?.examProfile?.subjects?.[0]||S?.desk?.subjects?.[0]||'';return rerenderMb()}
+  async function writeChange(payload){
+   const list=$('#mbList')
+   list?.setAttribute('aria-busy','true')
+   busy=true
+   try{
+    const result=await api('mistakes',payload)
+    S=result.state;kitCache=null
+    window.renderHarnessWelcome?.()
+    return result
+   }finally{
+    busy=false
+    list?.removeAttribute('aria-busy')
+   }
+  }
   if(cmd==='save'){
    const stem=$('#mbStem')?.value.trim()||''
    if(!stem)return toast('请先填写或识别题干')
@@ -900,17 +970,51 @@ async function studioClick(a,i){
     topicK:tkVal!==''&&tkVal!=null?Number(tkVal):null,
     highConf:!!$('#mbHigh')?.checked
    }
-   const r=await api('mistakes',payload)
-   S=r.state;kitCache=null;mbAdding=false
-   mbDraft={subject:payload.subject,sourceLabel:'',stem:'',myAnswer:'',rightAnswer:'',cause:'',highConf:false}
+   const r=await writeChange(payload)
+   mbAdding=false
+   mbStatus='active';mbVault='all';mbCause='全部';mbFocus={id:r.item.id}
+   mbDraft=emptyMistakeDraft(payload.subject)
    toast(r.item.merged?'已合并到同类错题（错次 +1）':'已收录错题 #'+r.item.id)
    return rerenderMb()
   }
   if(cmd==='aiReview'){
    return window.sendToHarness?.('帮我复盘错题本。优先看今天推荐的那一题，没有就挑一个反复出现的错因。只告诉我第一步能做什么。')
   }
-  const m=(S?.mistakes?.items||[]).find(x=>x.id===Number(arg))
+  const m=$('#mbList')?.items?.find(x=>x.id===Number(arg))
   if(!m)return toast('找不到该错题')
+  if(cmd==='reveal'){
+   const card=$('#mistake-'+m.id)
+   const check=card.querySelector('.mb-check')
+   check.hidden=false
+   const think=card.querySelector('.mb-think')
+   const thought=think.querySelector('input').value.trim()
+   let note
+   if(thought){
+    note=document.createElement('p')
+    note.textContent='这次的判断 · '+thought
+    check.prepend(note)
+   }
+   think.hidden=true
+   card.addEventListener('toggle',function conceal(){
+    if(card.open)return
+    check.hidden=true
+    think.hidden=false
+    note?.remove()
+    const analysis=check.querySelector('.mb-ana')
+    if(analysis)analysis.open=false
+    card.removeEventListener('toggle',conceal)
+   })
+   check.focus({preventScroll:true})
+   check.scrollIntoView({block:'nearest'})
+   return
+  }
+  if(cmd==='soon'||cmd==='later'){
+   const days=cmd==='soon'?1:3
+   await writeChange({op:'update',id:m.id,dueDay:addDays(S.today,days)})
+   mbFocus={key:'st:'+mbStatus}
+   rerenderMb()
+   return toast(days===1?'明天再回看，答题记录不变。':'3 天后再回看，答题记录不变。')
+  }
   if(cmd==='diag'){
    return window.teachWithPi(`看看错题 #${m.id}，我在哪一步想偏了？没有判断依据的话，先问问我。`,{kind:'mistake',id:m.id,single:true})
   }
@@ -929,16 +1033,17 @@ async function studioClick(a,i){
    return window.sendToHarness?.(`请把错题 #${m.id}（${m.subject}）暴露的易混边界${m.trapNote?'（'+m.trapNote+'）':''}通过 search_knowledge 找到对应知识库节点，调用 save_note_or_card(mode:"note") 写回该节点笔记；若涉及两个混淆考点请用 link_knowledge 建立题目双链。\n错题摘要：${m.stem.slice(0,300)}`)
   }
   if(cmd==='pass'){
-   const r=await api('mistakes',{op:'update',id:m.id,status:'mastered'})
-   S=r.state;kitCache=null;toast('已归档');return rerenderMb()
+   await writeChange({op:'update',id:m.id,status:'mastered'})
+   toast('已归档');return rerenderMb()
   }
   if(cmd==='reopen'){
-   const r=await api('mistakes',{op:'update',id:m.id,status:'active',dueDay:S.today})
-   S=r.state;kitCache=null;toast('已重新加入待回看队列');return rerenderMb()
+   await writeChange({op:'update',id:m.id,status:'active',dueDay:S.today})
+   toast('已重新加入待回看队列');return rerenderMb()
   }
   if(cmd==='del'){
-   const r=await api('mistakes',{op:'delete',id:m.id})
-   S=r.state;kitCache=null;toast('已删除');return rerenderMb()
+   if(!confirm('要删除这道错题吗？删除后无法恢复，原答题记录会保留。'))return
+   await writeChange({op:'delete',id:m.id})
+   toast('已删除');return rerenderMb()
   }
  }
  if(a==='kbSyncDisk'){

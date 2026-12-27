@@ -462,6 +462,7 @@ async function dispatch(url,p,exact=false){
   return res
  }
  case '/mistakes':{
+  if(p.op==='browse')return mistakes.handle(p)
   const prior=['update','delete'].includes(p.op)?mistakes.getById(p.id):null
   const res=mistakes.handle(p)
   if(prior&&prior.topicK!==res.item?.topicK)syncMistakeToVault(prior,true)

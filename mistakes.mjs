@@ -189,6 +189,39 @@ export function createMistakeBook({db,all,run,date,getProfile=null}){
   return rows
  }
 
+ // The dashboard snapshot is capped. Browse the whole book without sending
+ // the full collection or rebuilding the rest of the study state on each page.
+ function browse({vault='all',cause='全部',status='active',page=1,focusId}={}){
+  const conditions=[],args=[]
+  if(vault!=='all'){conditions.push('vault=?');args.push(vault)}
+  if(cause!=='全部'){conditions.push('cause=?');args.push(cause)}
+  const scope=conditions.length?conditions.join(' and '):'1'
+  const today=date()
+  const filters={
+   active:"status='active'",mastered:"status='mastered'",
+   high:"status='active' and high_conf=1",due:"status='active' and due_day<>'' and due_day<=?"
+  }
+  if(!Object.hasOwn(filters,status))throw Error('未知错题筛选条件')
+  const cols=Object.entries(filters).map(([name,where])=>`count(*) filter(where ${where}) as ${name}`)
+  const counts=all(`select ${cols.join(',')} from mistake_book where ${scope}`,today,...args)[0]
+  const where=`${scope} and ${filters[status]}`
+  if(status==='due')args.push(today)
+  // Due work first. A first miss should not get buried by many repeat misses.
+  const order=status==='mastered'?'updated_at desc,id desc':
+   "nullif(due_day,'') asc nulls last,high_conf desc,wrong_count asc,id desc"
+  const size=20
+  if(Number.isSafeInteger(focusId)){
+   const pos=all(`select pos from (select id,row_number() over(order by ${order}) pos
+     from mistake_book where ${where}) where id=?`,...args,focusId)[0]?.pos
+   if(pos)page=Math.ceil(pos/size)
+  }
+  const pages=Math.max(1,Math.ceil(counts[status]/size))
+  page=Number.isSafeInteger(page)?Math.max(1,Math.min(pages,page)):1
+  const items=all(`select * from mistake_book where ${where} order by ${order} limit ? offset ?`,
+   ...args,size,(page-1)*size).map(rowToItem)
+  return {items,counts,page,pages}
+ }
+
  function stats(){
   const today=date()
   const rows=all('select * from mistake_book').map(rowToItem)
@@ -219,6 +252,7 @@ export function createMistakeBook({db,all,run,date,getProfile=null}){
 
  function handle(p={}){
   const op=p.op||'list'
+  if(op==='browse')return browse(p)
   if(op==='list')return {items:list(p),stats:stats()}
   if(op==='stats')return stats()
   if(op==='get')return {item:getById(p.id)}

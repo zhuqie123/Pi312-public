@@ -10,15 +10,10 @@ const focusPicked=s=>{
 const readingHasSource=()=>[...shelf.selected.keys()].some(id=>!id.startsWith('mistake:'))
 const readingApi=(op,data={})=>api('reading',{...data,op})
 const readButton=(action,label,cls='')=>`<button type="button" class="${cls}" data-read="${esc(action)}">${esc(label)}</button>`
-function showReadingChat(){
- if(matchMedia('(max-width:680px)').matches){
-  if(fsPane!=='chat')setFullscreenPane('chat')
- }else if(fsPane==='canvas')setFullscreenPane('')
-}
 function syncReadingScope(){
  const el=$('#readingScope'),rows=[...shelf.selected.values()]
  el.hidden=view!==14||!rows.length
- $('#readChat').textContent=rows.length?'提问 · '+rows.length:'对话'
+ $('#readChat').textContent=!el.hidden?'提问 · '+rows.length:'对话'
  const input=$('#hInput')
  input.dataset.normalHint??=input.placeholder
  const chars=rows.reduce((sum,r)=>sum+(r.range?r.range.end-r.range.start:0),0)
@@ -88,7 +83,7 @@ async function resumeReading(reading,button){
   setReadingSources(sources)
   render(14)
   $('#readingHit')?.scrollIntoView({block:'center'})
-  showReadingChat()
+  showCanvasChat()
   $('#hInput').focus()
  }catch(err){toast(err.message)}
  finally{button.disabled=false}
@@ -368,7 +363,7 @@ document.addEventListener('click',async e=>{
   setTimeout(()=>URL.revokeObjectURL(link.href),10000)
   return
  }
- if(a==='chat'){showReadingChat();return $('#hInput').focus()}
+ if(a==='chat'){showCanvasChat();return $('#hInput').focus()}
  if(a==='return')return setFullscreenPane('')
  if(a.startsWith('focus:')){
   const [,k,wrongId]=a.split(':')
@@ -420,7 +415,7 @@ document.addEventListener('click',async e=>{
    shelf.selected.clear()
    chooseReading(d,range||undefined)
    if(a==='explain')return window.sendToHarness('用一个简短的例子讲清这段话，指出最容易误解的条件。')
-   showReadingChat()
+   showCanvasChat()
    return $('#hInput').focus()
   }
   shelf.start=range?.start||0;shelf.quote=range?d.body.slice(range.start,range.end):''

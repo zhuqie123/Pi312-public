@@ -46,6 +46,7 @@ function todaySummary(){
  const hint=next?`下一项 · ${next.min} 分钟`:slots.length?'已完成 '+done+' 项':'打开今日日历'
  const due=S.learning.dueKs.length
  const mistakes=S.mistakes.stats.active
+ const revisit=S.mistakes.stats.dueToday
  return `<div class="dash-heading"><h2>今日进度</h2>
    <button type="button" class="link" data-do="path:week">周视图 ${icon('arrow',15)}</button>
   </div>
@@ -58,7 +59,7 @@ function todaySummary(){
   </button>
   <div class="dash-links">
    <button type="button" data-do="path:dueKb">${icon('book',17)}${due?'到期考点':'知识库'}<b>${due?due+' 个':'暂无到期'}</b>${icon('next',14)}</button>
-   <button type="button" data-do="path:mistakes">${icon('stack',17)}错题本<b>${mistakes?mistakes+' 题待回看':'暂无待回看'}</b>${icon('next',14)}</button>
+   <button type="button" data-do="path:mistakes">${icon('stack',17)}错题本<b>${revisit?'今天回看 '+revisit+' 题':mistakes?mistakes+' 题待回看':'暂无待回看'}</b>${icon('next',14)}</button>
   </div>`
 }
 

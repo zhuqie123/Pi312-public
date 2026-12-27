@@ -220,7 +220,7 @@
         },
         12:{
           tag:'错题本',
-          title:'错题闭环',
+          title:'先回想，再核对',
           body:'',
           chips:[
             ['高频错因复盘','我最近重复出现的错因有哪些？挑一个说说下次怎么判断。'],
@@ -506,7 +506,7 @@
     }
     // While focused, mirror this answer beside the exercise without leaving full screen.
     let inline
-    if(help?.button&&(fsPane==='canvas'||help.ref&&matchMedia('(max-width: 680px)').matches)){
+    if(help?.button&&(fsPane==='canvas'||matchMedia('(max-width: 680px)').matches)){
       const row=help.button.closest('#hint,.eq-ops,.kb-q-ops,.row,.aig-ans-bar,.step-tools')||help.button
       inline=row?.nextElementSibling
       if(!inline?.matches('.inline-hint')){
@@ -792,7 +792,7 @@
     chatMessages = r.messages || []
     $('#chatTitle').textContent = r.session.title
     if (fsPane==='side') setFullscreenPane('')
-    if(view===14)showReadingChat()
+    if(canvasOpen&&matchMedia('(max-width:680px)').matches)showCanvasChat()
     renderSidebar()
     renderMessages()
   }
@@ -804,7 +804,7 @@
     chatMessages = []
     $('#chatTitle').textContent = '新对话'
     if (fsPane==='side') setFullscreenPane('')
-    if(view===14)showReadingChat()
+    if(canvasOpen&&matchMedia('(max-width:680px)').matches)showCanvasChat()
     renderSidebar()
     renderMessages()
     $('#hInput')?.focus()
@@ -1033,13 +1033,12 @@
   window.teachWithPi = (prompt,review,k,mode=review?'question':'concept') => {
     if(!review&&k==null)return toast('请先完成作答')
     if(!window.hasModelKey?.()){showSettings();return toast('请先在设置中填写模型密钥')}
-    if(fsPane==='canvas')window.setFullscreenPane?.('')
+    showCanvasChat()
     return sendMessage(prompt,null,{...window.getUiContext(),teach:mode,review,k})
   }
   window.isHarnessStreaming=()=>streaming
   window.sendToHarness = prompt => {
-    if(view===14)showReadingChat()
-    else if(fsPane==='canvas')setFullscreenPane('')
+    showCanvasChat()
     if (!window.hasModelKey?.()) {
       if(!$('#hInput').value){$('#hInput').value=prompt;autoResizeInput()}
       showSettings()
@@ -1048,7 +1047,7 @@
     sendMessage(prompt)
   }
   window.openPiContext = ctx => {
-    if ($('#hShell').classList.contains('fs-canvas')) window.setFullscreenPane?.('')
+    showCanvasChat()
     if (!ctx) { $('#hInput')?.focus(); return }
     const prompt = ctx.draft || ('围绕「' + ctx.label + '」帮我梳理要点或出题抽背。')
     if (window.hasModelKey?.()) return sendMessage(prompt)

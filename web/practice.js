@@ -69,7 +69,7 @@ function practiceHub(){
    '<small>10 列制表符：题号 / 学科 / 题型 / 题干 / A / B / C / D / 答案 / 解析</small><input id="paperYear" placeholder="年份或卷名，如 2025"><textarea id="paperRows" placeholder="粘贴表格行…"></textarea><div class="ui-actions">'+btn('导入','dr:import','primary')+'</div></details>':''
   return nav+sourceBar+importDrawer+(quizTab===0?quizPanel():examBankPanel())
  }
- return nav+(quizTab===3?drillQueue():'')+[quizPanel,examBankPanel,studioPanel,wrongBookPanel][quizTab]()
+ return nav+[quizPanel,examBankPanel,studioPanel,wrongBookPanel][quizTab]()
 }
 function drillQueue(){
  if(!S.learning.drills.length)return ''

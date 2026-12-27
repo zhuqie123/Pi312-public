@@ -42,7 +42,7 @@ function pathAction(a){
   return $('[data-slot-scope="home"] button')?.focus({preventScroll:true})
  }
  if(a==='path:mistakes'){
-  mbStatus='active';mbVault='all';mbCause='全部'
+  mbStatus=S.mistakes.stats.dueToday?'due':'active';mbVault='all';mbCause='全部';mbPage=1
   return render(12)
  }
  if(a==='path:exam')return showSettings('exam')

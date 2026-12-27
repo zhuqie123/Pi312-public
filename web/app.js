@@ -30,6 +30,13 @@ function setFullscreenPane(pane){
  chat.setAttribute('aria-label',chat.title)
 }
 window.setFullscreenPane=setFullscreenPane
+function showCanvasChat(){
+ if(!canvasOpen)return
+ if(matchMedia('(max-width:680px)').matches){
+  if(fsPane!=='chat')setFullscreenPane('chat')
+ }else if(fsPane==='canvas')setFullscreenPane('')
+}
+
 let agentTab=0,kitCache=null,memFilter='active',memKind='all',memPreviewQuery=''
 
 function providerConfig(){
@@ -744,6 +751,7 @@ function render(v=view){
  if(v===5)ensureKbSelection()
  const curSp=v===10?((S?.examProfile?.subjectPages||[]).find(p=>p.id===activeSubjectPage)||S?.examProfile?.subjectPages?.[0]):null
  $('#workTitle').textContent=v===10?(curSp?curSp.title:'科目页'):({2:'刷题与阅卷',5:'知识库',11:'日历与规划',12:'错题本',13:'院校追踪',14:'拾页',15:'复试'})[v]||'学习区'
+ $('#readReturn').textContent='返回'+({2:'练习',5:'知识库',10:'科目',11:'日历',12:'错题本',13:'院校',14:'拾页',15:'复试'}[v]||'学习区')
  if($('#workSub')){
   const subTxt=v===2?['内置题','真题库','阅卷','错题','','','AI 模拟','只练一步'][quizTab]:v===5?(activeKbVaultMeta().name+' · '+(kbView==='mindmap'?(kbSubj+' · '+kbChap):kbView==='card'?(item(kbId)?.subject||'')+' · .md':'资料导入')):v===10?(curSp?.subtitle||''):v===11?({month:'月视图',week:'周视图',day:planDate()})[window.getCalView?.()||'month']:v===12?('待回看 '+(S?.mistakes?.stats?.active||0)+' 题'):''
   $('#workSub').textContent=subTxt?'· '+subTxt:''
@@ -757,6 +765,7 @@ function render(v=view){
 
  if(v===10&&activeSubjectPage==='major'&&subjectSubTab==='mixed_design'&&section===3)graph()
  if(v===10&&activeSubjectPage==='major'&&subjectSubTab==='brain3d')mountBrainUI()
+ if(v===12||v===2&&quizTab===3)loadMistakePage()
  if(v===2&&quizTab===1)loadExamBank()
  if(v===2&&quizTab===2){
   if($('#request'))$('#request').value=requestText
